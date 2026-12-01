@@ -37,7 +37,7 @@ export function QuizCard({ word }: { word: Word }) {
   const router = useRouter()
   const reminders = parseIssues(word.issues)
   const [sentence, setSentence] = useState("")
-  const [checkers, setCheckers] = useState<GrammarChecker[]>([])
+  const [checkers, setCheckers] = useState<GrammarChecker[]>(["LanguageTool"])
   const [isNavigating, setIsNavigating] = useState(false)
   const [, startTransition] = useTransition()
   const { result, error, isBusy, isChecking, canCancel, check, cancel, reset } =

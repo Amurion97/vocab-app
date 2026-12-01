@@ -13,7 +13,8 @@ const SILENT_AUDIO =
 type PronounceButtonProps = {
   word: string
   disabled?: boolean
-  size?: "default" | "sm" | "icon"
+  size?: "default" | "sm" | "icon" | "icon-sm" | "icon-xs"
+  variant?: "outline" | "ghost" | "secondary"
   className?: string
 }
 
@@ -21,6 +22,7 @@ export function PronounceButton({
   word,
   disabled = false,
   size = "icon",
+  variant = "outline",
   className,
 }: PronounceButtonProps) {
   const [isPlaying, setIsPlaying] = useState(false)
@@ -164,7 +166,7 @@ export function PronounceButton({
   return (
     <Button
       type="button"
-      variant="outline"
+      variant={variant}
       size={size}
       className={className}
       disabled={inactive}

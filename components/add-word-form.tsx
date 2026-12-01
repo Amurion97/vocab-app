@@ -34,7 +34,7 @@ export function AddWordForm() {
   const [english, setEnglish] = useState("")
   const [vietnamese, setVietnamese] = useState("")
   const [example, setExample] = useState("")
-  const [checkers, setCheckers] = useState<GrammarChecker[]>([])
+  const [checkers, setCheckers] = useState<GrammarChecker[]>(["LanguageTool"])
   const {
     result: usageResult,
     error: usageError,
@@ -121,7 +121,7 @@ export function AddWordForm() {
         <form className="flex flex-col gap-4" onSubmit={onSubmit}>
           <div className="flex flex-col gap-2">
             <Label htmlFor="english">English</Label>
-            <div className="flex gap-2">
+            <div className="relative flex items-center">
               <Input
                 id="english"
                 value={english}
@@ -132,21 +132,34 @@ export function AddWordForm() {
                 }}
                 placeholder="ephemeral"
                 required
+                autoCapitalize="none"
+                autoCorrect="off"
+                enterKeyHint="done"
+                className="pr-28"
               />
-              <PronounceButton
-                word={english}
-                disabled={fieldsLocked || !english.trim()}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={
-                  fieldsLocked || translateMutation.isPending || !english.trim()
-                }
-                onClick={onTranslate}
-              >
-                {translateMutation.isPending ? "Translating…" : "Translate"}
-              </Button>
+              <div className="absolute right-2 flex items-center gap-1.5">
+                <PronounceButton
+                  word={english}
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={fieldsLocked || !english.trim()}
+                  className="size-7 rounded-full bg-muted/70 text-foreground transition-transform duration-100 hover:bg-muted active:scale-95 disabled:bg-transparent disabled:text-muted-foreground"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="h-7 rounded-full px-3 text-xs font-medium text-secondary-foreground shadow-xs transition-transform duration-100 active:scale-95"
+                  disabled={
+                    fieldsLocked ||
+                    translateMutation.isPending ||
+                    !english.trim()
+                  }
+                  onClick={onTranslate}
+                >
+                  {translateMutation.isPending ? "Translating…" : "Translate"}
+                </Button>
+              </div>
             </div>
           </div>
           <div className="flex flex-col gap-2">
@@ -162,6 +175,7 @@ export function AddWordForm() {
               }}
               placeholder="Translation appears here"
               required
+              enterKeyHint="done"
             />
           </div>
           <div className="flex flex-col gap-2">
@@ -184,20 +198,22 @@ export function AddWordForm() {
                 reset()
               }}
             />
-            <UsageCheckActions
-              startDisabled={
-                !english.trim() ||
-                !vietnamese.trim() ||
-                !example.trim() ||
-                checkers.length === 0 ||
-                translateMutation.isPending ||
-                createMutation.isPending
-              }
-              isChecking={isChecking}
-              canCancel={canCancel}
-              onCheck={onCheckUsage}
-              onCancel={cancel}
-            />
+            <div className="[&_[role=status]]:h-11 md:[&_[role=status]]:h-9 [&>button]:h-11 [&>button]:w-full md:[&>button]:h-9">
+              <UsageCheckActions
+                startDisabled={
+                  !english.trim() ||
+                  !vietnamese.trim() ||
+                  !example.trim() ||
+                  checkers.length === 0 ||
+                  translateMutation.isPending ||
+                  createMutation.isPending
+                }
+                isChecking={isChecking}
+                canCancel={canCancel}
+                onCheck={onCheckUsage}
+                onCancel={cancel}
+              />
+            </div>
           </div>
           {usageResult ? (
             <div className="flex flex-col gap-3">
@@ -218,10 +234,24 @@ export function AddWordForm() {
                   Try: {usageResult.suggestion}
                 </p>
               ) : null}
-              <GrammarCheckSections
-                checks={usageResult.grammarChecks}
-                warningNote="These do not fail the check."
-              />
+              {usageResult.grammarChecks.length > 0 ? (
+                <details className="group rounded-lg border border-border p-3 text-sm">
+                  <summary className="cursor-pointer font-medium text-muted-foreground transition-colors hover:text-foreground">
+                    Grammar details (
+                    {usageResult.grammarChecks.reduce(
+                      (acc, check) => acc + check.suggestions.length,
+                      0
+                    )}{" "}
+                    suggestions)
+                  </summary>
+                  <div className="mt-3 flex flex-col gap-3">
+                    <GrammarCheckSections
+                      checks={usageResult.grammarChecks}
+                      warningNote="These do not fail the check."
+                    />
+                  </div>
+                </details>
+              ) : null}
             </div>
           ) : null}
           {isBusy ? (
@@ -235,6 +265,7 @@ export function AddWordForm() {
           ) : null}
           <Button
             type="submit"
+            className="h-11 w-full transition-transform active:scale-98 md:h-9"
             disabled={fieldsLocked || createMutation.isPending}
           >
             {createMutation.isPending ? "Saving…" : "Save word"}

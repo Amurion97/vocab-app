@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { CircleAlertIcon } from "lucide-react"
+import { cn } from "cn"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -37,17 +38,32 @@ export function GrammarCheckerPicker({
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="text-sm font-medium">Grammar checkers</legend>
-      {GRAMMAR_CHECKERS.map((checker) => (
-        <label key={checker} className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={selected.includes(checker)}
-            disabled={disabled}
-            onChange={() => toggle(checker)}
-          />
-          {checker}
-        </label>
-      ))}
+      <div className="flex flex-wrap gap-2">
+        {GRAMMAR_CHECKERS.map((checker) => {
+          const isChecked = selected.includes(checker)
+          return (
+            <label
+              key={checker}
+              className={cn(
+                "relative inline-flex min-h-10 cursor-pointer touch-manipulation items-center justify-center rounded-full border px-3.5 py-2 text-sm font-medium transition-all select-none active:scale-95",
+                isChecked
+                  ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                  : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+                disabled && "pointer-events-none opacity-50"
+              )}
+            >
+              <input
+                type="checkbox"
+                className="absolute inset-0 z-10 size-full cursor-pointer opacity-0"
+                checked={isChecked}
+                disabled={disabled}
+                onChange={() => toggle(checker)}
+              />
+              {checker}
+            </label>
+          )
+        })}
+      </div>
     </fieldset>
   )
 }
