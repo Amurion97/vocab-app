@@ -38,10 +38,12 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
+    "@shadcn/lint": "^0.2.5",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@typescript-eslint/parser": "^8.74.0",
     "@welldone-software/why-did-you-render": "^10.0.1",
     "babel-plugin-react-compiler": "^1.0.0",
     "dotenv-cli": "^11.1.0",
