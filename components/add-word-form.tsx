@@ -1,10 +1,9 @@
 "use client"
 
-import { useState, useTransition } from "react"
-import { useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react"
 
-import { createWord, translateWord } from "@/app/actions"
 import {
   GrammarCheckSections,
   GrammarCheckerCredit,
@@ -25,18 +24,16 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { translateWord } from "@/app/actions"
 import { useUsageCheck } from "@/hooks/use-usage-check"
 import type { GrammarChecker } from "@/lib/services/issues"
-import { prependWord } from "@/lib/queries/word-queries"
+import { createWordMutationOptions } from "@/lib/queries/word-queries"
 
 export function AddWordForm() {
   const [english, setEnglish] = useState("")
   const [vietnamese, setVietnamese] = useState("")
   const [example, setExample] = useState("")
   const [checkers, setCheckers] = useState<GrammarChecker[]>([])
-  const [formError, setFormError] = useState<string | null>(null)
-  const [isPending, startTransition] = useTransition()
-  const [isTranslating, startTranslate] = useTransition()
   const {
     result: usageResult,
     error: usageError,
@@ -49,24 +46,29 @@ export function AddWordForm() {
   } = useUsageCheck()
 
   const queryClient = useQueryClient()
+  const createMutation = useMutation(createWordMutationOptions(queryClient))
+  const translateMutation = useMutation({
+    mutationFn: async (text: string) => {
+      const result = await translateWord(text)
+      if (!result.ok) {
+        throw new Error(result.error)
+      }
+      return result.vietnamese
+    },
+  })
 
   const fieldsLocked = isChecking
 
   function onTranslate() {
-    setFormError(null)
-    startTranslate(async () => {
-      const result = await translateWord(english)
-      if (!result.ok) {
-        setFormError(result.error)
-        return
-      }
-      setVietnamese(result.vietnamese)
-      reset()
+    translateMutation.mutate(english, {
+      onSuccess: (vietnameseTranslation) => {
+        setVietnamese(vietnameseTranslation)
+        reset()
+      },
     })
   }
 
   function onCheckUsage() {
-    setFormError(null)
     if (checkers.length === 0) {
       return
     }
@@ -83,25 +85,24 @@ export function AddWordForm() {
     if (isChecking) {
       return
     }
-    setFormError(null)
-    startTransition(async () => {
-      const result = await createWord({ english, vietnamese, example })
-      if (!result.ok) {
-        setFormError(result.error)
-        return
+    createMutation.mutate(
+      { english, vietnamese, example },
+      {
+        onSuccess: () => {
+          setEnglish("")
+          setVietnamese("")
+          setExample("")
+          setCheckers([])
+          reset()
+        },
       }
-      // Prepend into page zero rather than invalidating: invalidating refetches
-      // every loaded page, so a user deep in the list pays a round trip per page.
-      prependWord(queryClient, result.word)
-      setEnglish("")
-      setVietnamese("")
-      setExample("")
-      setCheckers([])
-      reset()
-    })
+    )
   }
 
-  const error = usageError ?? formError
+  const error =
+    usageError ??
+    createMutation.error?.message ??
+    translateMutation.error?.message
 
   return (
     <Card>
@@ -135,10 +136,12 @@ export function AddWordForm() {
               <Button
                 type="button"
                 variant="outline"
-                disabled={fieldsLocked || isTranslating || !english.trim()}
+                disabled={
+                  fieldsLocked || translateMutation.isPending || !english.trim()
+                }
                 onClick={onTranslate}
               >
-                {isTranslating ? "Translating…" : "Translate"}
+                {translateMutation.isPending ? "Translating…" : "Translate"}
               </Button>
             </div>
           </div>
@@ -183,8 +186,8 @@ export function AddWordForm() {
                 !vietnamese.trim() ||
                 !example.trim() ||
                 checkers.length === 0 ||
-                isTranslating ||
-                isPending
+                translateMutation.isPending ||
+                createMutation.isPending
               }
               isChecking={isChecking}
               canCancel={canCancel}
@@ -226,8 +229,11 @@ export function AddWordForm() {
           ) : error ? (
             <p className="text-sm text-destructive">{error}</p>
           ) : null}
-          <Button type="submit" disabled={fieldsLocked || isPending}>
-            {isPending ? "Saving…" : "Save word"}
+          <Button
+            type="submit"
+            disabled={fieldsLocked || createMutation.isPending}
+          >
+            {createMutation.isPending ? "Saving…" : "Save word"}
           </Button>
         </form>
       </CardContent>

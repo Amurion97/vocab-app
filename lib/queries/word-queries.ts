@@ -1,8 +1,17 @@
-import { infiniteQueryOptions } from "@tanstack/react-query"
+import { infiniteQueryOptions, mutationOptions } from "@tanstack/react-query"
 import type { InfiniteData, QueryClient } from "@tanstack/react-query"
 import type { Word } from "@prisma/client"
 
-import { fetchMoreWords } from "@/app/actions"
+import {
+  createWord,
+  deleteWord,
+  fetchMoreWords,
+  updateWord,
+} from "@/app/actions"
+import type {
+  CreateWordInput,
+  UpdateWordInput,
+} from "@/lib/schemas/word-schemas"
 
 export const WORDS_PAGE_SIZE = 10
 
@@ -99,4 +108,86 @@ export function restoreWords(queryClient: QueryClient, snapshot?: WordsData) {
 
 export function getWordsSnapshot(queryClient: QueryClient) {
   return queryClient.getQueryData<WordsData>(wordKeys.all)
+}
+
+/**
+ * Wait for the server Word. Prisma mints the id and review defaults, so the
+ * list is patched only after the insert succeeds.
+ */
+export function createWordMutationOptions(queryClient: QueryClient) {
+  return mutationOptions({
+    mutationFn: async (input: CreateWordInput) => {
+      const result = await createWord(input)
+      if (!result.ok) {
+        throw new Error(result.error)
+      }
+      return result.word
+    },
+    onSuccess: (word) => {
+      // Prepend into page zero rather than invalidating: invalidating refetches
+      // every loaded page, so a user deep in the list pays a round trip per page.
+      prependWord(queryClient, word)
+    },
+  })
+}
+
+/**
+ * Optimistic update with rollback on error.
+ */
+export function updateWordMutationOptions(queryClient: QueryClient) {
+  return mutationOptions({
+    mutationFn: async (input: UpdateWordInput) => {
+      const result = await updateWord(input.id, {
+        vietnamese: input.vietnamese,
+        example: input.example,
+      })
+      if (!result.ok) {
+        throw new Error(result.error)
+      }
+      return result.word
+    },
+    onMutate: async (input) => {
+      await queryClient.cancelQueries({ queryKey: wordKeys.all })
+      const snapshot = getWordsSnapshot(queryClient)
+
+      let previousWord: Word | undefined
+      if (snapshot) {
+        for (const page of snapshot.pages) {
+          previousWord = page.words.find((w) => w.id === input.id)
+          if (previousWord) break
+        }
+      }
+
+      if (previousWord) {
+        patchWord(queryClient, {
+          ...previousWord,
+          vietnamese: input.vietnamese,
+          example: input.example || null,
+        })
+      }
+
+      return { snapshot }
+    },
+    onError: (_err, _variables, context) => {
+      restoreWords(queryClient, context?.snapshot)
+    },
+    onSuccess: (word) => {
+      patchWord(queryClient, word)
+    },
+  })
+}
+
+export function deleteWordMutationOptions(queryClient: QueryClient) {
+  return mutationOptions({
+    mutationFn: async (id: string) => {
+      const result = await deleteWord(id)
+      if (!result.ok) {
+        throw new Error(result.error)
+      }
+    },
+    onSuccess: async (_data, id) => {
+      removeWord(queryClient, id)
+      await queryClient.invalidateQueries({ queryKey: wordKeys.all })
+    },
+  })
 }

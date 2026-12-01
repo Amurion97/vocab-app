@@ -1,19 +1,15 @@
 "use client"
 
 import "@/components/wdyr"
-import { useState, useTransition } from "react"
-import { useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { Word } from "@prisma/client"
 import { CircleAlertIcon, PencilIcon, Trash2Icon } from "lucide-react"
 
-import { deleteWord, updateWord } from "@/app/actions"
 import { parseIssues, reminderLabel } from "@/lib/services/issues"
 import {
-  getWordsSnapshot,
-  patchWord,
-  removeWord,
-  restoreWords,
-  wordKeys,
+  deleteWordMutationOptions,
+  updateWordMutationOptions,
 } from "@/lib/queries/word-queries"
 import { cn } from "@/lib/utils"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -47,60 +43,26 @@ export function WordCard({ word }: { word: Word }) {
   const [editing, setEditing] = useState(false)
   const [vietnamese, setVietnamese] = useState(word.vietnamese)
   const [example, setExample] = useState(word.example ?? "")
-  const [saveError, setSaveError] = useState<string | null>(null)
-  const [isSaving, startSaveTransition] = useTransition()
-
+  const updateMutation = useMutation(updateWordMutationOptions(queryClient))
+  const deleteMutation = useMutation(deleteWordMutationOptions(queryClient))
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [isDeleting, startDeleteTransition] = useTransition()
 
   function onSave() {
-    setSaveError(null)
-    startSaveTransition(async () => {
-      const snapshot = getWordsSnapshot(queryClient)
-      // Patch the Word before the round trip so the edit lands instantly.
-      patchWord(queryClient, {
-        ...word,
-        vietnamese,
-        example: example || null,
-      })
-
-      try {
-        const result = await updateWord(word.id, { vietnamese, example })
-        if (!result.ok) {
-          restoreWords(queryClient, snapshot)
-          setSaveError(result.error)
-          return
-        }
-        patchWord(queryClient, result.word)
-        setEditing(false)
-      } catch (err) {
-        restoreWords(queryClient, snapshot)
-        setSaveError(
-          err instanceof Error ? err.message : "Failed to update word."
-        )
+    updateMutation.mutate(
+      { id: word.id, vietnamese, example },
+      {
+        onSuccess: () => {
+          setEditing(false)
+        },
       }
-    })
+    )
   }
 
   function onDelete() {
-    setDeleteError(null)
-    startDeleteTransition(async () => {
-      try {
-        const result = await deleteWord(word.id)
-        if (!result.ok) {
-          setDeleteError(result.error)
-          return
-        }
-        // Server confirmed: close dialog, remove from cache, and refetch clean cursors.
+    deleteMutation.mutate(word.id, {
+      onSuccess: () => {
         setDeleteDialogOpen(false)
-        removeWord(queryClient, word.id)
-        await queryClient.invalidateQueries({ queryKey: wordKeys.all })
-      } catch (err) {
-        setDeleteError(
-          err instanceof Error ? err.message : "Failed to delete word."
-        )
-      }
+      },
     })
   }
 
@@ -108,7 +70,7 @@ export function WordCard({ word }: { word: Word }) {
     <Card
       className={cn(
         "group transition-opacity duration-200",
-        isDeleting && "pointer-events-none opacity-50"
+        deleteMutation.isPending && "pointer-events-none opacity-50"
       )}
     >
       <CardHeader>
@@ -120,11 +82,14 @@ export function WordCard({ word }: { word: Word }) {
             variant="ghost"
             size="icon-sm"
             aria-label="Edit word"
-            disabled={isDeleting}
+            disabled={deleteMutation.isPending}
             onClick={() => {
               setVietnamese(word.vietnamese)
               setExample(word.example ?? "")
-              setEditing((value) => !value)
+              setEditing((value) => {
+                if (value) updateMutation.reset()
+                return !value
+              })
             }}
           >
             <PencilIcon />
@@ -132,10 +97,10 @@ export function WordCard({ word }: { word: Word }) {
           <Dialog
             open={deleteDialogOpen}
             onOpenChange={(open) => {
-              if (isDeleting) return
+              if (deleteMutation.isPending) return
               setDeleteDialogOpen(open)
               if (!open) {
-                setDeleteError(null)
+                deleteMutation.reset()
               }
             }}
           >
@@ -146,7 +111,7 @@ export function WordCard({ word }: { word: Word }) {
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Delete word"
-                  disabled={isDeleting}
+                  disabled={deleteMutation.isPending}
                 />
               }
             >
@@ -159,17 +124,19 @@ export function WordCard({ word }: { word: Word }) {
                   This removes the word and its review stats.
                 </DialogDescription>
               </DialogHeader>
-              {deleteError ? (
-                <p className="text-sm text-destructive">{deleteError}</p>
+              {deleteMutation.error ? (
+                <p className="text-sm text-destructive">
+                  {deleteMutation.error.message}
+                </p>
               ) : null}
               <DialogFooter>
                 <Button
                   type="button"
                   variant="destructive"
-                  disabled={isDeleting}
+                  disabled={deleteMutation.isPending}
                   onClick={onDelete}
                 >
-                  {isDeleting ? "Deleting…" : "Delete"}
+                  {deleteMutation.isPending ? "Deleting…" : "Delete"}
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -229,11 +196,17 @@ export function WordCard({ word }: { word: Word }) {
                 onChange={(event) => setExample(event.target.value)}
               />
             </div>
-            {saveError ? (
-              <p className="text-sm text-destructive">{saveError}</p>
+            {updateMutation.error ? (
+              <p className="text-sm text-destructive">
+                {updateMutation.error.message}
+              </p>
             ) : null}
-            <Button type="button" disabled={isSaving} onClick={onSave}>
-              {isSaving ? "Saving…" : "Save changes"}
+            <Button
+              type="button"
+              disabled={updateMutation.isPending}
+              onClick={onSave}
+            >
+              {updateMutation.isPending ? "Saving…" : "Save changes"}
             </Button>
           </div>
         ) : null}
