@@ -1,13 +1,13 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { useSelectedLayoutSegment } from "next/navigation"
 
 import { ThemeToggle } from "@/components/theme-toggle"
 import { buttonVariants } from "@/components/ui/button"
 
 export function SiteHeader() {
-  const pathname = usePathname()
+  const segment = useSelectedLayoutSegment()
 
   return (
     <header className="border-b">
@@ -20,7 +20,7 @@ export function SiteHeader() {
             <Link
               href="/"
               className={buttonVariants({
-                variant: pathname === "/" ? "default" : "ghost",
+                variant: segment === null ? "default" : "ghost",
                 size: "sm",
               })}
             >
@@ -29,7 +29,7 @@ export function SiteHeader() {
             <Link
               href="/review"
               className={buttonVariants({
-                variant: pathname === "/review" ? "default" : "ghost",
+                variant: segment === "review" ? "default" : "ghost",
                 size: "sm",
               })}
             >
