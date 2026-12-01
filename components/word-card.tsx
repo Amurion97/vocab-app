@@ -5,6 +5,7 @@ import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { Word } from "@prisma/client"
 import { CircleAlertIcon, PencilIcon, Trash2Icon } from "lucide-react"
+import { toast } from "sonner"
 
 import { parseIssues, reminderLabel } from "@/lib/services/issues"
 import {
@@ -53,17 +54,29 @@ export function WordCard({ word }: { word: Word }) {
       {
         onSuccess: () => {
           setEditing(false)
+          toast.success(`Updated "${word.english}"`, {
+            id: `word-updated-${word.id}`,
+          })
         },
       }
     )
   }
 
-  function onDelete() {
-    deleteMutation.mutate(word.id, {
-      onSuccess: () => {
-        setDeleteDialogOpen(false)
-      },
-    })
+  // Uses mutateAsync instead of mutate({ onSuccess }) because removeWord in
+  // deleteWordMutationOptions drops this word from the cache, which unmounts
+  // WordCard. TanStack Query drops mutate callbacks on unmounted observers,
+  // which would swallow the delete toast. mutateAsync resumes after unmount
+  // and rejects on error, so errors are caught here to prevent unhandled rejections.
+  async function onDelete() {
+    try {
+      await deleteMutation.mutateAsync(word.id)
+      setDeleteDialogOpen(false)
+      toast.success(`Deleted "${word.english}"`, {
+        id: `word-deleted-${word.id}`,
+      })
+    } catch {
+      // deleteMutation.error renders inside the dialog
+    }
   }
 
   return (

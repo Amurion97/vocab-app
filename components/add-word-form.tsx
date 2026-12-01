@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react"
+import { toast } from "sonner"
 
 import {
   GrammarCheckSections,
@@ -88,7 +89,10 @@ export function AddWordForm() {
     createMutation.mutate(
       { english, vietnamese, example },
       {
-        onSuccess: () => {
+        onSuccess: (word) => {
+          toast.success(`Added "${word.english}"`, {
+            id: `word-added-${word.id}`,
+          })
           setEnglish("")
           setVietnamese("")
           setExample("")

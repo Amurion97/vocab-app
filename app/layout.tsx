@@ -4,6 +4,7 @@ import { Be_Vietnam_Pro } from "next/font/google"
 import { QueryProvider } from "@/components/query-provider"
 import { SiteHeader } from "@/components/site-header"
 import { ThemeProvider } from "@/components/theme-provider"
+import { Toaster } from "@/components/ui/sonner"
 import { WhyDidYouRenderInit } from "@/components/wdyr"
 import { cn } from "@/lib/utils"
 
@@ -39,6 +40,7 @@ export default function RootLayout({
             <main className="mx-auto w-full max-w-3xl px-4 py-6">
               {children}
             </main>
+            <Toaster />
           </QueryProvider>
         </ThemeProvider>
       </body>
