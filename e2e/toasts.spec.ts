@@ -67,11 +67,16 @@ test.describe("toast notifications", () => {
     await page.getByRole("button", { name: "Save word" }).click()
 
     // The form resets on success, so the toast is the only confirmation.
-    await expect(toast(page, `Added "${english}"`)).toBeVisible({
+    const addedToast = toast(page, `Added "${english}"`)
+    await expect(addedToast).toBeVisible({
       timeout: 15_000,
     })
     await expect(page.getByLabel("English")).toHaveValue("")
     await expect(page.getByLabel("Vietnamese")).toHaveValue("")
+
+    // The close button dismisses the toast.
+    await addedToast.locator("[data-close-button]").click()
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0)
   })
 
   test("adding a duplicate word keeps the error inline without a toast", async ({
@@ -147,5 +152,56 @@ test.describe("toast notifications", () => {
       timeout: 15_000,
     })
     await expect(page.locator("[data-sonner-toast]")).toHaveCount(0)
+  })
+
+  test("repeated edits update the toast without stacking duplicates", async ({
+    page,
+  }) => {
+    const english = await seedWord("dedup")
+    await page.goto("/")
+
+    const card = wordCard(page, english)
+
+    // First edit
+    await card.getByRole("button", { name: "Edit word" }).click()
+    await card.getByLabel("Vietnamese").fill("nghĩa lần một")
+    await card.getByRole("button", { name: "Save changes" }).click()
+    await expect(toast(page, `Updated "${english}"`)).toBeVisible({
+      timeout: 15_000,
+    })
+
+    // Second edit on the same word before the first toast auto-dismisses
+    await card.getByRole("button", { name: "Edit word" }).click()
+    await card.getByLabel("Vietnamese").fill("nghĩa lần hai")
+    await card.getByRole("button", { name: "Save changes" }).click()
+    await expect(toast(page, `Updated "${english}"`)).toBeVisible({
+      timeout: 15_000,
+    })
+
+    // Stable toast ID prevents duplicate toasts from stacking
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(1)
+  })
+
+  test("toasts follow dark theme", async ({ page }) => {
+    const english = await seedWord("theme")
+    await page.goto("/")
+
+    // Switch to dark theme via the site header toggle
+    await page.getByRole("button", { name: /Theme/i }).click()
+    await page.getByRole("menuitemradio", { name: /Dark/i }).click()
+    await expect(page.locator("html")).toHaveClass(/dark/)
+
+    const card = wordCard(page, english)
+    await card.getByRole("button", { name: "Edit word" }).click()
+    await card.getByLabel("Vietnamese").fill("nghĩa chủ đề tối")
+    await card.getByRole("button", { name: "Save changes" }).click()
+
+    await expect(toast(page, `Updated "${english}"`)).toBeVisible({
+      timeout: 15_000,
+    })
+    await expect(page.locator("[data-sonner-toaster]")).toHaveAttribute(
+      "data-sonner-theme",
+      "dark"
+    )
   })
 })
