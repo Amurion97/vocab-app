@@ -36,6 +36,7 @@ export const updateWordSchema = z.object({
 export const fetchMoreWordsSchema = z.object({
   limit: z.number().int().positive().max(100),
   cursor: z.string().optional(),
+  query: z.string().optional(),
 })
 
 export type CreateWordInput = z.infer<typeof createWordSchema>

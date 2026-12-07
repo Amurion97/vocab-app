@@ -1,43 +1,57 @@
-# Practice Guide: Implementing Infinite Scroll for Saved Words
+# Practice Guide: Implementing Virtualized Infinite Scroll with Search for Saved Words
 
-This guide outlines a performant, production-ready pattern for implementing **Infinite Scroll** on the homepage (`app/page.tsx`) using Next.js (App Router), Prisma, TanStack Query, and the native browser `IntersectionObserver` API.
+This guide outlines a performant, production-ready pattern for implementing **Virtualized Infinite Scroll with Search** on the homepage (`app/page.tsx`) using Next.js (App Router), Prisma (PostgreSQL), TanStack Query, and `react-virtuoso`.
 
-> TanStack Query owns the word list on the client. See
-> `docs/adr/0001-tanstack-query-owns-the-word-list.md` for why.
+> TanStack Query owns the word list on the client. See:
+> - `docs/adr/0001-tanstack-query-owns-the-word-list.md` (Client-side cache ownership)
+> - `docs/adr/0003-virtuoso-infinite-list-with-parameterized-search.md` (Virtuoso virtualization & hybrid cache coordination)
 
 ---
 
-## Why Infinite Scroll?
+## Why Virtualized Infinite Scroll with Search?
 
-Currently, the homepage renders all saved words at once. As the vocabulary list grows to hundreds or thousands of words:
-1. **Initial Page Load** slows down because of massive Server Component payloads.
-2. **DOM Nodes** proliferate, slowing down browser style recalculation, layout, and memory usage, especially since each `WordCard` is a `"use client"` component containing interactive buttons, dialog states, and transition forms.
-3. **Database Overhead** increases as the application fetches unnecessary rows that the user hasn't scrolled to see.
+As the saved vocabulary list grows to hundreds or thousands of **Words**:
+1. **Initial Page Load**: Cursor-based pagination ensures the server only renders the first 10 items on initial load.
+2. **DOM Node Recycling**: Rendering hundreds of interactive `WordCard` components degrades browser memory, scrolling performance, and style calculations. `react-virtuoso` with `useWindowScroll={true}` recycles DOM nodes so only visible cards remain mounted.
+3. **Instant Search**: A debounced input allows students to search words in English and Vietnamese, backed by PostgreSQL `mode: "insensitive"` filtering.
 
 ---
 
 ## Step-by-Step Implementation
 
-### Step 1: Update `lib/words.ts` with Cursor-Based Pagination
+### Step 1: Cursor-Based Pagination with Query Filter in DAL
 
-For infinite scroll lists, **cursor-based pagination** is highly recommended over offset-based pagination. It avoids duplicate or skipped items when new words are created at the top of the list while a user is scrolling.
-
-Add a paginated version of `getWords` to `lib/words.ts`:
+Update `lib/dal/words.ts` to support optional query filtering:
 
 ```typescript
-// lib/words.ts
+// lib/dal/words.ts
+export async function getPaginatedWords(
+  limit = 10,
+  cursor?: string,
+  query?: string
+) {
+  const trimmed = query?.trim()
+  const where = trimmed
+    ? {
+        OR: [
+          { english: { contains: trimmed, mode: "insensitive" as const } },
+          { vietnamese: { contains: trimmed, mode: "insensitive" as const } },
+        ],
+      }
+    : undefined
 
-export async function getPaginatedWords(limit = 10, cursor?: string) {
   const words = await prisma.word.findMany({
     take: limit,
-    ...(cursor && {
-      skip: 1, // Skip the cursor element itself
-      cursor: { id: cursor },
-    }),
+    ...(where ? { where } : {}),
+    ...(cursor
+      ? {
+          skip: 1, // Skip the cursor element itself
+          cursor: { id: cursor },
+        }
+      : {}),
     orderBy: { createdAt: "desc" },
   })
 
-  // A full page means there is probably another one; a short page ends the list.
   const nextCursor = words.length === limit ? words[words.length - 1].id : null
 
   return {
@@ -47,23 +61,35 @@ export async function getPaginatedWords(limit = 10, cursor?: string) {
 }
 ```
 
-`null` is the end-of-list signal. It is not optional bookkeeping: `getNextPageParam` passes it straight to TanStack Query, which treats `null` as "no next page".
+`null` is the end-of-list signal passed directly to TanStack Query's `getNextPageParam`.
 
-### Step 2: Create a Server Action for Fetching Batches
+### Step 2: Server Action for Dynamic Fetching
 
-To support dynamic loading on the client side without traditional route handlers, we use a Next.js **Server Action**.
-
-Create or update `app/actions.ts` to include:
+Forward `query` through the Server Action in `app/actions.ts`:
 
 ```typescript
 // app/actions.ts
 "use server"
 
-import { getPaginatedWords } from "@/lib/words"
+import { getPaginatedWords } from "@/lib/dal/words"
+import { fetchMoreWordsSchema } from "@/lib/schemas/word-schemas"
 
-export async function fetchMoreWords(limit: number, cursor?: string) {
+export async function fetchMoreWords(
+  limit: number,
+  cursor?: string,
+  query?: string
+) {
+  const parsed = fetchMoreWordsSchema.safeParse({ limit, cursor, query })
+  if (!parsed.success) {
+    return { ok: false as const, error: "Failed to load more words." }
+  }
+
   try {
-    const result = await getPaginatedWords(limit, cursor)
+    const result = await getPaginatedWords(
+      parsed.data.limit,
+      parsed.data.cursor,
+      parsed.data.query
+    )
     return { ok: true as const, ...result }
   } catch (error) {
     console.error("Failed to fetch more words:", error)
@@ -72,207 +98,146 @@ export async function fetchMoreWords(limit: number, cursor?: string) {
 }
 ```
 
-### Step 3: Define the query key and page shape
+### Step 3: Parameterized Query Keys & Hybrid Mutation Coordination
 
-Put the query in one shared factory so the list and every mutation read the same key. Mutations that invent their own key silently patch nothing.
+Organize query keys hierarchically in `lib/queries/word-queries.ts` so mutations coordinate smoothly across search filters:
 
 ```typescript
-// lib/word-queries.ts
-import { infiniteQueryOptions } from "@tanstack/react-query"
-import { fetchMoreWords } from "@/app/actions"
-
+// lib/queries/word-queries.ts
 export const wordKeys = {
   all: ["words"] as const,
+  lists: () => [...wordKeys.all, "list"] as const,
+  list: (query = "") => [...wordKeys.lists(), { query: query.trim() }] as const,
 }
 
-export const wordsQueryOptions = infiniteQueryOptions({
-  queryKey: wordKeys.all,
-  queryFn: async ({ pageParam }) => {
-    const result = await fetchMoreWords(10, pageParam ?? undefined)
-    if (!result.ok) {
-      throw new Error(result.error)
-    }
-    return { words: result.words, nextCursor: result.nextCursor }
-  },
-  initialPageParam: undefined as string | null | undefined,
-  getNextPageParam: (lastPage) => lastPage.nextCursor,
-})
+export function wordsQueryOptions(query = "") {
+  const trimmed = query.trim()
+  return infiniteQueryOptions({
+    queryKey: wordKeys.list(trimmed),
+    queryFn: async ({ pageParam }) => {
+      const result = await fetchMoreWords(
+        WORDS_PAGE_SIZE,
+        pageParam ?? undefined,
+        trimmed || undefined
+      )
+      if (!result.ok) {
+        throw new Error(result.error)
+      }
+      return { words: result.words, nextCursor: result.nextCursor }
+    },
+    initialPageParam: undefined as string | null | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+  })
+}
 ```
 
-The page shape is whatever `fetchMoreWords` already returns, `{ words, nextCursor }`, so the existing Server Action works as the `queryFn` unmodified.
+**Mutation Coordination (ADR-0003)**:
+- **Create**: Prepend into the base list `wordKeys.list("")`. If search queries are active, invalidate `wordKeys.lists()` to fetch clean server-paginated results.
+- **Update**: Patch modified cards across all active list queries in memory using `queryClient.setQueriesData({ queryKey: wordKeys.lists() })`.
+- **Delete**: Remove card across cached list queries, then invalidate `wordKeys.all` to refetch clean cursor boundaries.
 
-### Step 4: Create the Client-Side Infinite List Component
+### Step 4: Window-Scroll Virtualization (`react-virtuoso`)
 
-Create a client-side wrapper `components/infinite-word-list.tsx` that reads from the query, renders the flattened pages, and monitors a sentinel element using `IntersectionObserver`.
+Render the virtualized list using `react-virtuoso` with `useWindowScroll={true}`:
 
 ```tsx
 // components/infinite-word-list.tsx
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useState, useEffect } from "react"
 import { useInfiniteQuery } from "@tanstack/react-query"
+import { Virtuoso } from "react-virtuoso"
+import { SearchIcon, XIcon } from "lucide-react"
+
 import { WordCard, WordCardSkeleton } from "@/components/word-card"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   wordsInitialData,
   wordsQueryOptions,
   type WordPage,
-} from "@/lib/word-queries"
+} from "@/lib/queries/word-queries"
 
 export function InfiniteWordList({ initialPage }: { initialPage: WordPage }) {
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    useInfiniteQuery({
-      ...wordsQueryOptions,
-      // Must be { pages, pageParams }: any other shape refetches page one on mount.
-      initialData: wordsInitialData(initialPage),
-    })
-
-  // Sentinel element ref to observe scrolling
-  const sentinelRef = useRef<HTMLDivElement>(null)
+  const [search, setSearch] = useState("")
+  const [debouncedQuery, setDebouncedQuery] = useState("")
 
   useEffect(() => {
-    const sentinel = sentinelRef.current
-    if (!sentinel || !hasNextPage) return
+    const timer = setTimeout(() => setDebouncedQuery(search.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [search])
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const firstEntry = entries[0]
-        if (firstEntry.isIntersecting && hasNextPage && !isFetchingNextPage) {
-          void fetchNextPage()
-        }
-      },
-      {
-        rootMargin: "200px", // Pre-fetch words 200px before reaching the bottom
-      }
-    )
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    useInfiniteQuery({
+      ...wordsQueryOptions(debouncedQuery),
+      initialData: debouncedQuery ? undefined : wordsInitialData(initialPage),
+      select: (queryData) => queryData.pages.flatMap((page) => page.words),
+    })
 
-    observer.observe(sentinel)
-
-    return () => {
-      observer.unobserve(sentinel)
-    }
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage])
-
-  const words = data?.pages.flatMap((page) => page.words) ?? []
-
-  // The empty state lives here, not in the parent. If the parent returns a
-  // paragraph instead of mounting this component, the query has nowhere to
-  // write the first Word and a newly added card stays invisible.
-  if (words.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        No words yet. Add one above to start reviewing.
-      </p>
-    )
-  }
+  const words = data ?? []
 
   return (
-    <div className="flex flex-col gap-3">
-      {words.map((word) => (
-        <WordCard key={word.id} word={word} />
-      ))}
+    <div className="flex flex-col gap-4">
+      {/* Search Input */}
+      <div className="relative flex items-center">
+        <SearchIcon className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search words in English or Vietnamese..."
+          className="pl-9 pr-9"
+        />
+        {search && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => { setSearch(""); setDebouncedQuery(""); }}
+            className="absolute right-1.5"
+            aria-label="Clear search"
+          >
+            <XIcon className="size-4" />
+          </Button>
+        )}
+      </div>
 
-      {isFetchingNextPage && <WordCardSkeleton />}
-
-      {/* Sentinel indicator & Loading feedback */}
-      {hasNextPage && (
-        <div
-          ref={sentinelRef}
-          className="flex justify-center py-4 text-sm text-muted-foreground"
-        >
-          {isFetchingNextPage ? null : "Scroll down to load more"}
-        </div>
-      )}
+      {/* Virtualized List */}
+      <Virtuoso
+        useWindowScroll
+        data={words}
+        endReached={() => {
+          if (hasNextPage && !isFetchingNextPage) void fetchNextPage()
+        }}
+        itemContent={(_index, word) => (
+          <div className="pb-3">
+            <WordCard word={word} />
+          </div>
+        )}
+        components={{
+          Footer: () => isFetchingNextPage ? <div className="pb-3"><WordCardSkeleton /></div> : null,
+        }}
+      />
     </div>
   )
 }
 ```
 
-The observer replaces only the cursor and page bookkeeping. The sentinel stays, because it is what turns "the user reached the bottom" into `fetchNextPage()`.
+### Step 5: Server Component Integration
 
-### Step 5: Integrate the Infinite List into `app/page.tsx`
-
-The Server Component fetches page one and passes it down as `initialData`. It does **not** decide whether to render the list — that is the list's job now.
+`app/page.tsx` fetches page one and seeds the list's `initialData`:
 
 ```tsx
 // app/page.tsx
-import { Suspense } from "react"
-import { AddWordForm } from "@/components/add-word-form"
-import { InfiniteWordList } from "@/components/infinite-word-list"
-import { getPaginatedWords } from "@/lib/words"
-
 async function SavedWordList() {
   const { words, nextCursor } = await getPaginatedWords(10)
-
-  // Always mount the list, even with zero words: the empty state renders from
-  // inside it so the query has somewhere to put the first Word.
   return <InfiniteWordList initialPage={{ words, nextCursor }} />
 }
-
-export default async function HomePage() {
-  return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="font-heading text-2xl font-medium">Words</h1>
-        <p className="text-sm text-muted-foreground">
-          Save English words with Vietnamese translations, then review them by
-          writing a usage sentence.
-        </p>
-      </div>
-      <AddWordForm />
-
-      <section className="flex flex-col gap-3">
-        <h2 className="font-heading text-lg font-medium">Saved words</h2>
-
-        <Suspense fallback={<WordCardSkeleton />}>
-          <SavedWordList />
-        </Suspense>
-      </section>
-    </div>
-  )
-}
 ```
-
-### Step 6: Keep mutations in the cache, not the server render
-
-Mutations are Server Actions that return the affected **Word**, and the client patches the cache with `setQueryData`. Do not call `revalidatePath("/")` for this list: the query cache owns it, and a revalidation only produces a fresh server render the cache is free to ignore.
-
-```typescript
-// lib/word-queries.ts
-export function prependWord(queryClient: QueryClient, word: Word) {
-  queryClient.setQueryData<WordsData>(wordKeys.all, (old) =>
-    old
-      ? {
-          ...old,
-          pages: old.pages.map((page, index) =>
-            index === 0
-              ? // Filter first: the server render and this patch can both
-                // deliver the same Word, and duplicate keys break the list.
-                { ...page, words: [word, ...page.words.filter((w) => w.id !== word.id)] }
-              : page
-          ),
-        }
-      : old
-  )
-}
-```
-
-- **Create** — prepend into `pages[0].words`. `getPaginatedWords` orders `createdAt: "desc"`, so new words belong at the top. Use `setQueryData`, not `invalidateQueries`: invalidation refetches every loaded page, so a user five pages deep pays five round trips to see one new word.
-- **Update** — patch by `id` across `pages`, restoring a snapshot on failure.
-- **Delete** — soft delete in-place: the card stays mounted and in the query cache during deletion (faded out via `isDeleting`), while the confirmation dialog displays any errors. Once confirmed by the server, close the dialog, remove the word from the cache (`removeWord`), and `invalidateQueries({ queryKey: wordKeys.all })` to refetch clean cursor boundaries. This prevents dangling cursors, page desync, snapshot overwrites, or dropped errors from unmounting.
-
-`revalidatePath("/review")` still belongs in each action: nothing on that route reads the query cache, so it is the only thing that makes a newly saved word reviewable without a reload.
 
 ---
 
 ## Key Performance Best Practices Applied
 
-1. **`server-serialization`**: Only critical word structures are sent down to the browser.
-2. **`rendering-content-visibility`**: For massive lists of words, you can apply CSS performance tricks to the word card containers in your styles or class definitions to avoid heavy off-screen browser layouts:
-   ```css
-   .word-card-container {
-     content-visibility: auto;
-     contain-intrinsic-size: 150px; /* Estimated height of WordCard */
-   }
-   ```
-3. **`async-suspense-boundaries`**: Using `<Suspense>` allows the page layout shell and the `AddWordForm` to mount instantaneously while loading components stream in immediately afterward.
-4. **Root Margin Cushion**: Using `rootMargin: "200px"` inside the `IntersectionObserver` setup guarantees the user experiences zero lag or skeleton flickers, since subsequent batches fetch slightly before the user completely hits the scroll end.
+1. **Window-Level Virtualization**: `useWindowScroll={true}` leverages document-level scrolling, preserving mobile browser address-bar hide/show behavior and preventing scroll traps.
+2. **Zero-Overhead Initial Hydration**: By matching `wordsInitialData(initialPage)` when `debouncedQuery === ""`, the initial 10 words hydrate synchronously with zero client-side fetch on page load.
+3. **Debounced Search**: 300ms debounce prevents excessive database queries during active typing.
+4. **Contextual Empty States**: Clear distinction between an empty database ("No words yet") and empty search results ("No words found matching..."), keeping the search bar accessible for easy clearing.

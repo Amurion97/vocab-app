@@ -99,8 +99,12 @@ export async function createWord(input: {
   return { ok: true, word }
 }
 
-export async function fetchMoreWords(limit: number, cursor?: string) {
-  const parsed = fetchMoreWordsSchema.safeParse({ limit, cursor })
+export async function fetchMoreWords(
+  limit: number,
+  cursor?: string,
+  query?: string
+) {
+  const parsed = fetchMoreWordsSchema.safeParse({ limit, cursor, query })
   if (!parsed.success) {
     return { ok: false as const, error: "Failed to load more words." }
   }
@@ -108,7 +112,8 @@ export async function fetchMoreWords(limit: number, cursor?: string) {
   try {
     const result = await getPaginatedWords(
       parsed.data.limit,
-      parsed.data.cursor
+      parsed.data.cursor,
+      parsed.data.query
     )
     return { ok: true as const, ...result }
   } catch (error) {

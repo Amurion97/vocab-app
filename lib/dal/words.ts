@@ -9,9 +9,24 @@ export async function getWords() {
   })
 }
 
-export async function getPaginatedWords(limit = 10, cursor?: string) {
+export async function getPaginatedWords(
+  limit = 10,
+  cursor?: string,
+  query?: string
+) {
+  const trimmed = query?.trim()
+  const where = trimmed
+    ? {
+        OR: [
+          { english: { contains: trimmed, mode: "insensitive" as const } },
+          { vietnamese: { contains: trimmed, mode: "insensitive" as const } },
+        ],
+      }
+    : undefined
+
   const words = await prisma.word.findMany({
     take: limit,
+    ...(where ? { where } : {}),
     ...(cursor
       ? {
           skip: 1, // skip the cursor word

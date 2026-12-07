@@ -23,10 +23,11 @@ export type WordPage = {
 
 export type WordsData = InfiniteData<WordPage, string | null | undefined>
 
-// One key for one list. The list and every mutation read it from here so they
-// cannot disagree about what they are patching.
+// Query keys organized by prefix for hierarchical caching and invalidation.
 export const wordKeys = {
   all: ["words"] as const,
+  lists: () => [...wordKeys.all, "list"] as const,
+  list: (query = "") => [...wordKeys.lists(), { query: query.trim() }] as const,
 }
 
 /** Server-fetched page one, as TanStack Query's `initialData`. */
@@ -34,23 +35,30 @@ export function wordsInitialData(page: WordPage): WordsData {
   return { pages: [page], pageParams: [undefined] }
 }
 
-export const wordsQueryOptions = infiniteQueryOptions({
-  queryKey: wordKeys.all,
-  queryFn: async ({ pageParam }) => {
-    const result = await fetchMoreWords(WORDS_PAGE_SIZE, pageParam ?? undefined)
-    if (!result.ok) {
-      throw new Error(result.error)
-    }
-    return { words: result.words, nextCursor: result.nextCursor }
-  },
-  initialPageParam: undefined as string | null | undefined,
-  // `null` from `getPaginatedWords` means the list is exhausted.
-  getNextPageParam: (lastPage) => lastPage.nextCursor,
-})
+export function wordsQueryOptions(query = "") {
+  const trimmed = query.trim()
+  return infiniteQueryOptions({
+    queryKey: wordKeys.list(trimmed),
+    queryFn: async ({ pageParam }) => {
+      const result = await fetchMoreWords(
+        WORDS_PAGE_SIZE,
+        pageParam ?? undefined,
+        trimmed || undefined
+      )
+      if (!result.ok) {
+        throw new Error(result.error)
+      }
+      return { words: result.words, nextCursor: result.nextCursor }
+    },
+    initialPageParam: undefined as string | null | undefined,
+    // `null` from `getPaginatedWords` means the list is exhausted.
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+  })
+}
 
-/** Insert a new Word at the top of page zero. */
+/** Insert a new Word at the top of page zero of the base list. */
 export function prependWord(queryClient: QueryClient, word: Word) {
-  queryClient.setQueryData<WordsData>(wordKeys.all, (old) =>
+  queryClient.setQueryData<WordsData>(wordKeys.list(""), (old) =>
     old
       ? {
           ...old,
@@ -69,45 +77,55 @@ export function prependWord(queryClient: QueryClient, word: Word) {
   )
 }
 
-function updatePages(
+function updateAllLists(
   queryClient: QueryClient,
   updater: (page: WordPage) => WordPage
 ) {
-  queryClient.setQueryData<WordsData>(wordKeys.all, (old) =>
-    old
-      ? {
-          ...old,
-          pages: old.pages.map(updater),
-        }
-      : old
+  queryClient.setQueriesData<WordsData>(
+    { queryKey: wordKeys.lists() },
+    (old) =>
+      old
+        ? {
+            ...old,
+            pages: old.pages.map(updater),
+          }
+        : old
   )
 }
 
-/** Replace a Word by id wherever it sits across the loaded pages. */
+/** Replace a Word by id wherever it sits across any loaded list pages. */
 export function patchWord(queryClient: QueryClient, word: Word) {
-  updatePages(queryClient, (page) => ({
+  updateAllLists(queryClient, (page) => ({
     ...page,
     words: page.words.map((w) => (w.id === word.id ? word : w)),
   }))
 }
 
-/** Drop a Word by id from every loaded page. */
+/** Drop a Word by id from every loaded list page and invalidate word queries. */
 export function removeWord(queryClient: QueryClient, id: string) {
-  updatePages(queryClient, (page) => ({
+  updateAllLists(queryClient, (page) => ({
     ...page,
     words: page.words.filter((w) => w.id !== id),
   }))
+  return queryClient.invalidateQueries({ queryKey: wordKeys.all })
 }
 
-/** Restore a snapshot taken before an optimistic patch. */
-export function restoreWords(queryClient: QueryClient, snapshot?: WordsData) {
+export type ListsSnapshot = [readonly unknown[], WordsData | undefined][]
+
+/** Restore a snapshot taken before an optimistic patch across all list queries. */
+export function restoreWords(
+  queryClient: QueryClient,
+  snapshot?: ListsSnapshot
+) {
   if (snapshot) {
-    queryClient.setQueryData<WordsData>(wordKeys.all, snapshot)
+    for (const [queryKey, data] of snapshot) {
+      queryClient.setQueryData<WordsData>(queryKey, data)
+    }
   }
 }
 
-export function getWordsSnapshot(queryClient: QueryClient) {
-  return queryClient.getQueryData<WordsData>(wordKeys.all)
+export function getWordsSnapshot(queryClient: QueryClient): ListsSnapshot {
+  return queryClient.getQueriesData<WordsData>({ queryKey: wordKeys.lists() })
 }
 
 /**
@@ -124,9 +142,22 @@ export function createWordMutationOptions(queryClient: QueryClient) {
       return result.word
     },
     onSuccess: (word) => {
-      // Prepend into page zero rather than invalidating: invalidating refetches
-      // every loaded page, so a user deep in the list pays a round trip per page.
+      // Prepend into page zero of the base list rather than invalidating.
       prependWord(queryClient, word)
+
+      // If active search queries exist (other than base query), invalidate
+      // them so the server returns a clean paginated result for active searches.
+      const activeQueries = queryClient.getQueryCache().findAll({
+        queryKey: wordKeys.lists(),
+      })
+      const hasActiveSearch = activeQueries.some((q) => {
+        const queryArg = (q.queryKey[2] as { query?: string } | undefined)
+          ?.query
+        return queryArg && queryArg.length > 0 && q.isActive()
+      })
+      if (hasActiveSearch) {
+        void queryClient.invalidateQueries({ queryKey: wordKeys.lists() })
+      }
     },
   })
 }
@@ -152,8 +183,12 @@ export function updateWordMutationOptions(queryClient: QueryClient) {
 
       let previousWord: Word | undefined
       if (snapshot) {
-        for (const page of snapshot.pages) {
-          previousWord = page.words.find((w) => w.id === input.id)
+        for (const [, data] of snapshot) {
+          if (!data) continue
+          for (const page of data.pages) {
+            previousWord = page.words.find((w) => w.id === input.id)
+            if (previousWord) break
+          }
           if (previousWord) break
         }
       }
@@ -186,8 +221,7 @@ export function deleteWordMutationOptions(queryClient: QueryClient) {
       }
     },
     onSuccess: async (_data, id) => {
-      removeWord(queryClient, id)
-      await queryClient.invalidateQueries({ queryKey: wordKeys.all })
+      await removeWord(queryClient, id)
     },
   })
 }
