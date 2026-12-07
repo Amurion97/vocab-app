@@ -11,26 +11,6 @@ import { prisma } from "@/lib/dal"
 
 const hasDatabase = Boolean(process.env.DATABASE_URL?.trim())
 
-// Every word these tests touch is unique per run, so a failed run can never
-// collide with real saved words or with leftovers from a previous run.
-const touchedEnglish: string[] = []
-
-function uniqueEnglish(label: string) {
-  const english = `e2e-toast-${label}-${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}`
-  touchedEnglish.push(english)
-  return english
-}
-
-async function seedWord(label: string) {
-  const english = uniqueEnglish(label)
-  await prisma.word.create({
-    data: { english, vietnamese: "nghĩa kiểm thử", lastReviewedAt: null },
-  })
-  return english
-}
-
 // Sonner renders each toast as <li data-sonner-toast>; match on the title text.
 function toast(page: Page, text: string) {
   return page.locator("[data-sonner-toast]").filter({ hasText: text })
@@ -47,15 +27,62 @@ function wordCard(page: Page, english: string) {
 test.describe("toast notifications", () => {
   test.skip(!hasDatabase, "Set DATABASE_URL to run toast e2e tests.")
 
-  test.afterEach(async () => {
-    await prisma.word.deleteMany({
-      where: { english: { in: touchedEnglish } },
+  // Every word these tests touch is unique per run, so a failed run can never
+  // collide with real saved words or with leftovers from a previous run.
+  const seededWordIds: string[] = []
+  const touchedEnglish: string[] = []
+
+  function uniqueEnglish(label: string) {
+    const english = `e2e-toast-${label}-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`
+    touchedEnglish.push(english)
+    return english
+  }
+
+  async function seedWord(label: string) {
+    const english = uniqueEnglish(label)
+    const word = await prisma.word.create({
+      data: { english, vietnamese: "nghĩa kiểm thử", lastReviewedAt: null },
     })
-    touchedEnglish.length = 0
+    seededWordIds.push(word.id)
+    return english
+  }
+
+  test.beforeAll(async () => {
+    if (hasDatabase) {
+      await prisma.word.deleteMany({
+        where: { english: { startsWith: "e2e-toast-" } },
+      })
+    }
+  })
+
+  test.afterEach(async () => {
+    if (seededWordIds.length > 0 || touchedEnglish.length > 0) {
+      await prisma.word.deleteMany({
+        where: {
+          OR: [
+            ...(seededWordIds.length > 0
+              ? [{ id: { in: seededWordIds } }]
+              : []),
+            ...(touchedEnglish.length > 0
+              ? [{ english: { in: touchedEnglish } }]
+              : []),
+          ],
+        },
+      })
+      seededWordIds.length = 0
+      touchedEnglish.length = 0
+    }
   })
 
   test.afterAll(async () => {
-    await prisma.$disconnect()
+    if (hasDatabase) {
+      await prisma.word.deleteMany({
+        where: { english: { startsWith: "e2e-toast-" } },
+      })
+      await prisma.$disconnect()
+    }
   })
 
   test("adding a word confirms with a toast", async ({ page }) => {
