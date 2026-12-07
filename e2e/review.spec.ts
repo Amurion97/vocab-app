@@ -141,6 +141,14 @@ test.describe("review flow (live API)", () => {
     // lastReviewedAt persisted: the same URL now renders the congrats card.
     await page.reload()
     await expect(page.getByText("All caught up on this word")).toBeVisible()
+
+    // Re-review button is visible on congrats card and allows practicing again
+    const reviewAgainButton = page.getByRole("button", { name: "Review again" })
+    await expect(reviewAgainButton).toBeVisible()
+    await reviewAgainButton.click()
+    await expect(
+      page.getByLabel("Write a sentence using this word")
+    ).toBeVisible()
   })
 
   test("failed check shows feedback and try again resets the form", async ({
@@ -174,5 +182,24 @@ test.describe("review flow (live API)", () => {
     await expect(sentence).toBeEditable()
     // The sentence is kept so the learner can edit it and resubmit.
     await expect(sentence).toHaveValue("The weather is nice today.")
+  })
+
+  test("word card review button on home page navigates to review for that word", async ({
+    page,
+  }) => {
+    const word = await seedWord(PASS_WORD)
+    await page.goto("/")
+    const card = page
+      .locator('[data-slot="card"]')
+      .filter({ has: page.getByText(word.english, { exact: true }) })
+    await expect(card).toBeVisible()
+
+    const reviewButton = card.getByRole("link", {
+      name: `Review ${word.english}`,
+    })
+    await expect(reviewButton).toBeVisible()
+    await reviewButton.click()
+    await expect(page).toHaveURL(`/review?word=${word.id}`)
+    await expect(page.getByText(word.english, { exact: true })).toBeVisible()
   })
 })

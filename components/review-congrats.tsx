@@ -1,7 +1,7 @@
 import Link from "next/link"
 import type { Word } from "@prisma/client"
 
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Card,
   CardContent,
@@ -11,7 +11,13 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 
-export function ReviewCongrats({ word }: { word: Word }) {
+export function ReviewCongrats({
+  word,
+  onReviewAgain,
+}: {
+  word: Word
+  onReviewAgain: () => void
+}) {
   return (
     <Card>
       <CardHeader>
@@ -30,6 +36,9 @@ export function ReviewCongrats({ word }: { word: Word }) {
         <Link href="/" className={buttonVariants({ variant: "outline" })}>
           Add a word
         </Link>
+        <Button type="button" variant="outline" onClick={onReviewAgain}>
+          Review again
+        </Button>
         <Link
           href={`/review?after=${word.id}`}
           className={buttonVariants({ variant: "default" })}

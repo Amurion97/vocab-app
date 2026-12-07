@@ -1,8 +1,8 @@
 import { Suspense } from "react"
 import Link from "next/link"
 
-import { QuizCard, QuizCardSkeleton } from "@/components/quiz-card"
-import { ReviewCongrats } from "@/components/review-congrats"
+import { QuizCardSkeleton } from "@/components/quiz-card"
+import { WordReviewView } from "@/components/word-review-view"
 import { buttonVariants } from "@/components/ui/button"
 import { practisedToday } from "@/lib/services/nudge"
 import { getNextReviewWord } from "@/lib/dal/words"
@@ -29,17 +29,21 @@ async function ReviewContent({
     )
   }
 
-  if (
+  const initialPractisedToday = Boolean(
     requestedId &&
     practisedToday({
       lastReviewedAt: word.lastReviewedAt,
       now: new Date(),
     })
-  ) {
-    return <ReviewCongrats key={word.id} word={word} />
-  }
+  )
 
-  return <QuizCard key={word.id} word={word} />
+  return (
+    <WordReviewView
+      key={word.id}
+      word={word}
+      initialPractisedToday={initialPractisedToday}
+    />
+  )
 }
 
 export default async function ReviewPage({

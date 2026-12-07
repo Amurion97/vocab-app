@@ -4,7 +4,13 @@ import "@/components/wdyr"
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { Word } from "@prisma/client"
-import { CircleAlertIcon, PencilIcon, Trash2Icon } from "lucide-react"
+import Link from "next/link"
+import {
+  CircleAlertIcon,
+  GraduationCapIcon,
+  PencilIcon,
+  Trash2Icon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { parseIssues, reminderLabel } from "@/lib/services/issues"
@@ -15,7 +21,7 @@ import {
 import { cn } from "@/lib/utils"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Card,
   CardAction,
@@ -90,6 +96,16 @@ export function WordCard({ word }: { word: Word }) {
         <CardTitle>{word.english}</CardTitle>
         <CardDescription>{word.vietnamese}</CardDescription>
         <CardAction className="flex gap-1 opacity-100 transition-opacity group-hover:opacity-100 md:opacity-0">
+          <Link
+            href={`/review?word=${word.id}`}
+            className={cn(
+              buttonVariants({ variant: "ghost", size: "icon-sm" }),
+              deleteMutation.isPending && "pointer-events-none opacity-50"
+            )}
+            aria-label={`Review ${word.english}`}
+          >
+            <GraduationCapIcon />
+          </Link>
           <Button
             type="button"
             variant="ghost"
@@ -241,6 +257,7 @@ export function WordCardSkeleton() {
           <Skeleton className="h-4 w-16" />
         </CardDescription>
         <CardAction className="flex gap-1">
+          <Skeleton className="h-7 w-7 rounded-md" />
           <Skeleton className="h-7 w-7 rounded-md" />
           <Skeleton className="h-7 w-7 rounded-md" />
         </CardAction>

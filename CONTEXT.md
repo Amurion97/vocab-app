@@ -70,7 +70,9 @@ _Avoid_: day, schedule window
 - A **Nudge** is not a **Review** and records nothing on a **Word**
 - A **Review attempt** inside the **Practice window** suppresses that **Practice day**'s **Nudge**
 - A **Review attempt** outside the **Practice window** does not suppress a **Nudge**
-- A **Pinned word** is already practised when the student opens it and a **Review attempt** for it is already on the current **Practice day**, at or before that opening
+- A student can start a **Review** for a specific chosen **Word**
+- A **Pinned word** or chosen **Word** is already practised when the student opens it and a **Review attempt** for it is already on the current **Practice day**, at or before that opening
+- An already practised **Word** may be reviewed again on the same **Practice day**, recording a subsequent **Review attempt** upon completion
 
 ## Example dialogue
 
@@ -86,3 +88,4 @@ _Avoid_: day, schedule window
 - “AI review” / “quiz” were used for **Usage check** and **Review** — resolved: **Review** is the practice turn; **Usage check** is the grade. Existing type names `QuizCard` and `QuizResult` stay.
 - “reminder” was already taken by the previous attempt's issues in `quiz-card.tsx` (`reminders`, `reminderLabel`); the email is a **Nudge**.
 - “today” was used for both the calendar date and the span that starts at 06:00 — resolved: that span is a **Practice day**. The **Practice window** is only the 06:00–20:00 part that suppresses a **Nudge**. The card’s “today” means the current **Practice day**.
+- “re-reviewing” — resolved: an already practised word displays completion for the current **Practice day** while allowing the student to review again, which records an additional **Review attempt**.
