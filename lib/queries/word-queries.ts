@@ -57,7 +57,7 @@ export function wordsQueryOptions(query = "") {
 }
 
 /** Insert a new Word at the top of page zero of the base list. */
-export function prependWord(queryClient: QueryClient, word: Word) {
+export function prependWordToCache(queryClient: QueryClient, word: Word) {
   queryClient.setQueryData<WordsData>(wordKeys.list(""), (old) =>
     old
       ? {
@@ -94,7 +94,7 @@ function updateAllLists(
 }
 
 /** Replace a Word by id wherever it sits across any loaded list pages. */
-export function patchWord(queryClient: QueryClient, word: Word) {
+export function patchWordInCache(queryClient: QueryClient, word: Word) {
   updateAllLists(queryClient, (page) => ({
     ...page,
     words: page.words.map((w) => (w.id === word.id ? word : w)),
@@ -102,7 +102,7 @@ export function patchWord(queryClient: QueryClient, word: Word) {
 }
 
 /** Drop a Word by id from every loaded list page and invalidate word queries. */
-export function removeWord(queryClient: QueryClient, id: string) {
+export function removeWordFromCache(queryClient: QueryClient, id: string) {
   updateAllLists(queryClient, (page) => ({
     ...page,
     words: page.words.filter((w) => w.id !== id),
@@ -143,7 +143,7 @@ export function createWordMutationOptions(queryClient: QueryClient) {
     },
     onSuccess: (word) => {
       // Prepend into page zero of the base list rather than invalidating.
-      prependWord(queryClient, word)
+      prependWordToCache(queryClient, word)
 
       // If active search queries exist (other than base query), invalidate
       // them so the server returns a clean paginated result for active searches.
@@ -194,7 +194,7 @@ export function updateWordMutationOptions(queryClient: QueryClient) {
       }
 
       if (previousWord) {
-        patchWord(queryClient, {
+        patchWordInCache(queryClient, {
           ...previousWord,
           vietnamese: input.vietnamese,
           example: input.example || null,
@@ -207,7 +207,7 @@ export function updateWordMutationOptions(queryClient: QueryClient) {
       restoreWords(queryClient, context?.snapshot)
     },
     onSuccess: (word) => {
-      patchWord(queryClient, word)
+      patchWordInCache(queryClient, word)
     },
   })
 }
@@ -221,7 +221,7 @@ export function deleteWordMutationOptions(queryClient: QueryClient) {
       }
     },
     onSuccess: async (_data, id) => {
-      await removeWord(queryClient, id)
+      await removeWordFromCache(queryClient, id)
     },
   })
 }

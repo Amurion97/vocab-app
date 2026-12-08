@@ -68,7 +68,7 @@ export function WordCard({ word }: { word: Word }) {
     )
   }
 
-  // Uses mutateAsync instead of mutate({ onSuccess }) because removeWord in
+  // Uses mutateAsync instead of mutate({ onSuccess }) because removeWordFromCache in
   // deleteWordMutationOptions drops this word from the cache, which unmounts
   // WordCard. TanStack Query drops mutate callbacks on unmounted observers,
   // which would swallow the delete toast. mutateAsync resumes after unmount
