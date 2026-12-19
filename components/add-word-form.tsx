@@ -41,6 +41,9 @@ export function AddWordForm() {
     isBusy,
     isChecking,
     canCancel,
+    grammarChecks,
+    meaningResult,
+    retryStatus,
     check,
     cancel,
     reset,
@@ -215,6 +218,45 @@ export function AddWordForm() {
               />
             </div>
           </div>
+          {isChecking && !usageResult && retryStatus ? (
+            <p className="text-sm text-muted-foreground">
+              Checking meaning is busy, retrying (attempt {retryStatus.attempt}{" "}
+              of {retryStatus.maxAttempts})…
+            </p>
+          ) : null}
+          {isChecking && !usageResult && meaningResult ? (
+            <div className="flex flex-col gap-3">
+              <Alert variant={meaningResult.passed ? "default" : "destructive"}>
+                {meaningResult.passed ? (
+                  <CircleCheckIcon />
+                ) : (
+                  <CircleAlertIcon />
+                )}
+                <AlertTitle>
+                  {meaningResult.passed ? "Passed" : "Try again"}
+                </AlertTitle>
+                <AlertDescription>{meaningResult.feedback}</AlertDescription>
+              </Alert>
+              {!meaningResult.wordPresent ? (
+                <p className="text-sm text-destructive">
+                  The target word was not found in your sentence.
+                </p>
+              ) : null}
+              {meaningResult.suggestion && !meaningResult.passed ? (
+                <p className="text-sm text-muted-foreground">
+                  Try: {meaningResult.suggestion}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {isChecking && !usageResult && grammarChecks.length > 0 ? (
+            <div className="flex flex-col gap-3">
+              <GrammarCheckSections
+                checks={grammarChecks}
+                warningNote="These do not prevent saving the word."
+              />
+            </div>
+          ) : null}
           {usageResult ? (
             <div className="flex flex-col gap-3">
               <Alert variant={usageResult.passed ? "default" : "destructive"}>

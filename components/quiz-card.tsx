@@ -40,8 +40,19 @@ export function QuizCard({ word }: { word: Word }) {
   const [checkers, setCheckers] = useState<GrammarChecker[]>(["LanguageTool"])
   const [isNavigating, setIsNavigating] = useState(false)
   const [, startTransition] = useTransition()
-  const { result, error, isBusy, isChecking, canCancel, check, cancel, reset } =
-    useUsageCheck()
+  const {
+    result,
+    error,
+    isBusy,
+    isChecking,
+    canCancel,
+    grammarChecks,
+    meaningResult,
+    retryStatus,
+    check,
+    cancel,
+    reset,
+  } = useUsageCheck()
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -131,7 +142,7 @@ export function QuizCard({ word }: { word: Word }) {
             ) : null}
             <GrammarCheckSections
               checks={result.grammarChecks}
-              warningNote="These do not fail the quiz."
+              warningNote="These do not fail the review."
             />
             {result.passed ? (
               <Button type="button" onClick={onNext} disabled={isNavigating}>
@@ -186,6 +197,52 @@ export function QuizCard({ word }: { word: Word }) {
               </Alert>
             ) : error ? (
               <p className="text-sm text-destructive">{error}</p>
+            ) : null}
+            {isChecking && retryStatus ? (
+              <p className="text-sm text-muted-foreground">
+                Checking meaning is busy, retrying (attempt{" "}
+                {retryStatus.attempt} of {retryStatus.maxAttempts})…
+              </p>
+            ) : null}
+            {isChecking && meaningResult ? (
+              <div className="flex flex-col gap-3">
+                <Alert
+                  variant={meaningResult.passed ? "default" : "destructive"}
+                >
+                  {meaningResult.passed ? (
+                    <CircleCheckIcon />
+                  ) : (
+                    <CircleAlertIcon />
+                  )}
+                  <AlertTitle>
+                    {meaningResult.passed ? "Passed" : "Try again"}
+                  </AlertTitle>
+                  <AlertDescription>
+                    <p className="text-foreground">
+                      You wrote:
+                      <br />
+                      &quot;{sentence.trim()}&quot;
+                    </p>
+                    <p>{meaningResult.feedback}</p>
+                  </AlertDescription>
+                </Alert>
+                {!meaningResult.wordPresent ? (
+                  <p className="text-sm text-destructive">
+                    The target word was not found in your sentence.
+                  </p>
+                ) : null}
+                {meaningResult.suggestion && !meaningResult.passed ? (
+                  <p className="text-sm text-muted-foreground">
+                    Try: {meaningResult.suggestion}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            {isChecking && grammarChecks.length > 0 ? (
+              <GrammarCheckSections
+                checks={grammarChecks}
+                warningNote="These do not fail the review."
+              />
             ) : null}
             <GrammarCheckerPicker
               selected={checkers}

@@ -57,11 +57,24 @@ export function isUsageCheckBusyError(
   )
 }
 
-export async function checkWordUsage(params: {
+export type RetryInfo = {
+  attempt: number
+  maxAttempts: number
+  delayMs: number
+}
+
+export type CheckWordUsageParams = {
   english: string
   vietnamese: string
   sentence: string
-}): Promise<UsageCheck> {
+  onRetry?: (info: RetryInfo) => void
+}
+
+export async function checkWordUsage(
+  params: CheckWordUsageParams,
+  onRetry?: (info: RetryInfo) => void
+): Promise<UsageCheck> {
+  const notifyRetry = params.onRetry ?? onRetry
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) {
     throw new Error("set GEMINI_API_KEY")
@@ -83,6 +96,11 @@ Grade ONLY whether the target word is used with the intended meaning (collocatio
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const delay = BACKOFF_MS[attempt]
     if (delay) {
+      notifyRetry?.({
+        attempt: attempt + 1,
+        maxAttempts: MAX_ATTEMPTS,
+        delayMs: delay,
+      })
       await sleep(delay)
     }
 
