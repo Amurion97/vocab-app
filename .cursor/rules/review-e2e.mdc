@@ -1,12 +1,12 @@
 ---
 description: Ensure review E2E tests are updated and verified when review flow or UI changes
-globs: app/review/**,components/quiz-card.tsx,components/review-congrats.tsx,components/usage-check-actions.tsx,app/api/check-usage/**
+globs: app/review/**,components/review-card.tsx,components/review-congrats.tsx,components/usage-check-actions.tsx,app/api/check-usage/**
 alwaysApply: false
 ---
 
 # Review Flow E2E Sync
 
-When making changes to the review flow, quiz card, congrats screen, check actions, or usage check API:
+When making changes to the review flow, review card, congrats screen, check actions, or usage check API:
 
 1. **Check E2E test coverage in `e2e/review.spec.ts`**:
    - If form labels, placeholders, or button names changed, update the accessible locators (`getByLabel`, `getByRole`).

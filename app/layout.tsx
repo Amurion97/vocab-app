@@ -34,7 +34,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: "Vocab",
-  description: "English to Vietnamese vocabulary with usage quizzes.",
+  description: "English to Vietnamese vocabulary with sentence reviews.",
 }
 
 export default function RootLayout({

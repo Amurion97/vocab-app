@@ -33,7 +33,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useUsageCheck } from "@/hooks/use-usage-check"
 
-export function QuizCard({ word }: { word: Word }) {
+export function ReviewCard({ word }: { word: Word }) {
   const router = useRouter()
   const reminders = parseIssues(word.issues)
   const [sentence, setSentence] = useState("")
@@ -272,7 +272,7 @@ export function QuizCard({ word }: { word: Word }) {
   )
 }
 
-export function QuizCardSkeleton() {
+export function ReviewCardSkeleton() {
   return (
     <Card>
       <CardHeader>

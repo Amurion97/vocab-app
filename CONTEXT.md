@@ -85,7 +85,7 @@ _Avoid_: day, schedule window
 ## Flagged ambiguities
 
 - “example” was used for both the saved **Example** note and the **Sentence** written in **Review** — resolved: these are distinct.
-- “AI review” / “quiz” were used for **Usage check** and **Review** — resolved: **Review** is the practice turn; **Usage check** is the grade. Existing type names `QuizCard` and `QuizResult` stay.
-- “reminder” was already taken by the previous attempt's issues in `quiz-card.tsx` (`reminders`, `reminderLabel`); the email is a **Nudge**.
+- “AI review” / “quiz” were used for **Usage check** and **Review** — resolved: **Review** is the practice turn; **Usage check** is the grade.
+- “reminder” was already taken by the previous attempt's issues in `review-card.tsx` (`reminders`, `reminderLabel`); the email is a **Nudge**.
 - “today” was used for both the calendar date and the span that starts at 06:00 — resolved: that span is a **Practice day**. The **Practice window** is only the 06:00–20:00 part that suppresses a **Nudge**. The card’s “today” means the current **Practice day**.
 - “re-reviewing” — resolved: an already practised word displays completion for the current **Practice day** while allowing the student to review again, which records an additional **Review attempt**.

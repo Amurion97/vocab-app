@@ -39,7 +39,7 @@ test.describe("review flow (live API)", () => {
       // User already has this word: snapshot it so we can restore it completely.
       originalWordSnapshot = existing
       seededWordId = existing.id
-      // Align meaning and reset lastReviewedAt so review page renders the quiz card.
+      // Align meaning and reset lastReviewedAt so review page renders the review card.
       await prisma.word.update({
         where: { id: existing.id },
         data: {

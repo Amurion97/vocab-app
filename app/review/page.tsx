@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import Link from "next/link"
 
-import { QuizCardSkeleton } from "@/components/quiz-card"
+import { ReviewCardSkeleton } from "@/components/review-card"
 import { WordReviewView } from "@/components/word-review-view"
 import { buttonVariants } from "@/components/ui/button"
 import { practisedToday } from "@/lib/services/nudge"
@@ -64,7 +64,7 @@ export default async function ReviewPage({
       </div>
       <Suspense
         key={`${after ?? ""}-${requestedId ?? ""}`}
-        fallback={<QuizCardSkeleton />}
+        fallback={<ReviewCardSkeleton />}
       >
         <ReviewContent after={after} requestedId={requestedId} />
       </Suspense>

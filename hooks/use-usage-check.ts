@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { EventSourceParserStream } from "eventsource-parser/stream"
 
-import { type QuizResult } from "@/app/actions"
+import { type UsageCheckResult } from "@/app/actions"
 import type { RetryInfo } from "@/lib/clients/gemini-usage"
 import type { GrammarCheckSection, GrammarChecker } from "@/lib/services/issues"
 
 const CANCEL_AFTER_MS = 2000
 
-export type UsageCheckOk = Extract<QuizResult, { ok: true }>
+export type UsageCheckOk = Extract<UsageCheckResult, { ok: true }>
 
 export type MeaningResult = {
   passed: boolean
@@ -154,7 +154,7 @@ export function useUsageCheck() {
                   )
                   break
                 case "done": {
-                  const doneData = parsedData as QuizResult
+                  const doneData = parsedData as UsageCheckResult
                   if (!doneData.ok) failUsageCheck(doneData)
                   finalResult = doneData
                   setRetryStatus(null)
@@ -176,7 +176,7 @@ export function useUsageCheck() {
           return finalResult
         }
 
-        const nextResult = (await response.json()) as QuizResult
+        const nextResult = (await response.json()) as UsageCheckResult
         if (controller.signal.aborted) {
           return new Promise<never>(() => {})
         }

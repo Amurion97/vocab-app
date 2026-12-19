@@ -187,7 +187,7 @@ export function WordCard({ word }: { word: Word }) {
         ) : null}
         {word.lastSentence ? (
           <p className="text-sm text-muted-foreground">
-            Last quiz: {word.lastSentence}
+            Last review: {word.lastSentence}
           </p>
         ) : null}
         {issues.length > 0 ? (

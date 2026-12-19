@@ -3,7 +3,7 @@
 import { useState } from "react"
 import type { Word } from "@prisma/client"
 
-import { QuizCard } from "@/components/quiz-card"
+import { ReviewCard } from "@/components/review-card"
 import { ReviewCongrats } from "@/components/review-congrats"
 
 export function WordReviewView({
@@ -21,5 +21,5 @@ export function WordReviewView({
     )
   }
 
-  return <QuizCard word={word} />
+  return <ReviewCard word={word} />
 }

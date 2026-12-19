@@ -26,7 +26,7 @@ export type UpdateWordResult =
 export type TranslateResult =
   { ok: true; vietnamese: string } | { ok: false; error: string }
 
-export type QuizResult =
+export type UsageCheckResult =
   | {
       ok: true
       passed: boolean
