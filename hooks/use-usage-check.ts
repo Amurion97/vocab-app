@@ -232,7 +232,10 @@ export function useUsageCheck() {
     mutation.reset()
   }
 
-  function check(body: UsageCheckBody) {
+  function check(
+    body: UsageCheckBody,
+    options?: { onSuccess?: (result: UsageCheckOk) => void }
+  ) {
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
@@ -245,7 +248,14 @@ export function useUsageCheck() {
       }
     }, CANCEL_AFTER_MS)
 
-    mutation.mutate({ body, controller })
+    mutation.mutate(
+      { body, controller },
+      {
+        onSuccess: (data) => {
+          options?.onSuccess?.(data)
+        },
+      }
+    )
   }
 
   useEffect(() => {

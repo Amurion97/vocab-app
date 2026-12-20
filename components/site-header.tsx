@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useSelectedLayoutSegment } from "next/navigation"
 
+import { SessionSummaryDialog } from "@/components/session-summary-dialog"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { buttonVariants } from "@/components/ui/button"
 
@@ -36,6 +37,7 @@ export function SiteHeader() {
               Review
             </Link>
           </nav>
+          <SessionSummaryDialog />
           <ThemeToggle />
         </div>
       </div>

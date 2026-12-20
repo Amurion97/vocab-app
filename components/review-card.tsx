@@ -30,6 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useUsageCheck } from "@/hooks/use-usage-check"
 import { useAppDispatch, useAppSelector } from "@/lib/store/hooks"
 import { selectCheckers, setCheckers } from "@/lib/store/preferences-slice"
+import { recordAttempt } from "@/lib/store/review-session-slice"
 
 export function ReviewCard({ word }: { word: Word }) {
   const router = useRouter()
@@ -61,7 +62,24 @@ export function ReviewCard({ word }: { word: Word }) {
     if (checkers.length === 0) {
       return
     }
-    check({ wordId: word.id, sentence, checkers })
+    const submittedSentence = sentence.trim()
+    check(
+      { wordId: word.id, sentence, checkers },
+      {
+        onSuccess: (checkResult) => {
+          dispatch(
+            recordAttempt({
+              wordId: word.id,
+              english: word.english,
+              vietnamese: word.vietnamese,
+              sentence: submittedSentence,
+              passed: checkResult.passed,
+              timestamp: Date.now(),
+            })
+          )
+        },
+      }
+    )
   }
 
   function onTryAgain() {
