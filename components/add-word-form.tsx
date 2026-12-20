@@ -27,14 +27,16 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { translateWord } from "@/app/actions"
 import { useUsageCheck } from "@/hooks/use-usage-check"
-import type { GrammarChecker } from "@/lib/services/issues"
 import { createWordMutationOptions } from "@/lib/queries/word-queries"
+import { useAppDispatch, useAppSelector } from "@/lib/store/hooks"
+import { selectCheckers, setCheckers } from "@/lib/store/preferences-slice"
 
 export function AddWordForm() {
   const [english, setEnglish] = useState("")
   const [vietnamese, setVietnamese] = useState("")
   const [example, setExample] = useState("")
-  const [checkers, setCheckers] = useState<GrammarChecker[]>(["LanguageTool"])
+  const dispatch = useAppDispatch()
+  const checkers = useAppSelector(selectCheckers)
   const {
     result: usageResult,
     error: usageError,
@@ -99,7 +101,6 @@ export function AddWordForm() {
           setEnglish("")
           setVietnamese("")
           setExample("")
-          setCheckers([])
           reset()
         },
       }
@@ -196,8 +197,8 @@ export function AddWordForm() {
             <GrammarCheckerPicker
               selected={checkers}
               disabled={fieldsLocked}
-              onChange={(next) => {
-                setCheckers(next)
+              onChangeAction={(next) => {
+                dispatch(setCheckers(next))
                 reset()
               }}
             />

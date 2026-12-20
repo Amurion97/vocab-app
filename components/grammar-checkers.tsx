@@ -7,6 +7,7 @@ import { cn } from "cn"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   GRAMMAR_CHECKERS,
+  type ActiveGrammarChecker,
   type GrammarCheckSection,
   type GrammarChecker,
   type GrammarSuggestion,
@@ -21,14 +22,14 @@ const CHECKER_LINKS: Record<GrammarChecker, string> = {
 export function GrammarCheckerPicker({
   selected,
   disabled,
-  onChange,
+  onChangeAction,
 }: {
-  selected: GrammarChecker[]
+  selected: ActiveGrammarChecker[]
   disabled: boolean
-  onChange: (next: GrammarChecker[]) => void
+  onChangeAction: (next: ActiveGrammarChecker[]) => void
 }) {
-  function toggle(checker: GrammarChecker) {
-    onChange(
+  function toggle(checker: ActiveGrammarChecker) {
+    onChangeAction(
       selected.includes(checker)
         ? selected.filter((item) => item !== checker)
         : [...selected, checker]

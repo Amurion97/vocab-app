@@ -5,11 +5,7 @@ import type { Word } from "@prisma/client"
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
 
-import {
-  parseIssues,
-  reminderLabel,
-  type GrammarChecker,
-} from "@/lib/services/issues"
+import { parseIssues, reminderLabel } from "@/lib/services/issues"
 import {
   GrammarCheckSections,
   GrammarCheckerCredit,
@@ -32,12 +28,15 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useUsageCheck } from "@/hooks/use-usage-check"
+import { useAppDispatch, useAppSelector } from "@/lib/store/hooks"
+import { selectCheckers, setCheckers } from "@/lib/store/preferences-slice"
 
 export function ReviewCard({ word }: { word: Word }) {
   const router = useRouter()
   const reminders = parseIssues(word.issues)
   const [sentence, setSentence] = useState("")
-  const [checkers, setCheckers] = useState<GrammarChecker[]>(["LanguageTool"])
+  const dispatch = useAppDispatch()
+  const checkers = useAppSelector(selectCheckers)
   const [isNavigating, setIsNavigating] = useState(false)
   const [, startTransition] = useTransition()
   const {
@@ -247,8 +246,8 @@ export function ReviewCard({ word }: { word: Word }) {
             <GrammarCheckerPicker
               selected={checkers}
               disabled={isChecking}
-              onChange={(next) => {
-                setCheckers(next)
+              onChangeAction={(next) => {
+                dispatch(setCheckers(next))
                 reset()
               }}
             />
