@@ -27,6 +27,7 @@ const emptySubscribe = () => () => {}
 
 export function SessionSummaryDialog() {
   const [open, setOpen] = useState(false)
+  // Avoids hydration mismatch with sessionStorage stats: false during SSR & initial hydration, true once client mounts
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
