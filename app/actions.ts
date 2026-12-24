@@ -95,6 +95,9 @@ export async function createWord(input: {
     throw error
   }
 
+  // Purge the 60s ISR cache for "/" so full reloads immediately include the new word
+  // instead of serving stale-while-revalidate data from the previous render.
+  revalidatePath("/")
   revalidatePath("/review")
   return { ok: true, word }
 }
@@ -149,6 +152,9 @@ export async function updateWord(
     throw error
   }
 
+  // Purge the 60s ISR cache for "/" so full reloads reflect the updated translation/example
+  // instead of serving stale-while-revalidate data from the previous render.
+  revalidatePath("/")
   revalidatePath("/review")
   return { ok: true, word }
 }
@@ -164,6 +170,9 @@ export async function deleteWord(id: string): Promise<ActionResult> {
     throw error
   }
 
+  // Purge the 60s ISR cache for "/" so full reloads drop the deleted word
+  // instead of serving stale-while-revalidate data from the previous render.
+  revalidatePath("/")
   revalidatePath("/review")
   return { ok: true }
 }

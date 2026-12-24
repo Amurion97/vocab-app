@@ -4,6 +4,8 @@ import { Suspense } from "react"
 import { InfiniteWordList } from "@/components/infinite-word-list"
 import { WordCardSkeleton } from "@/components/word-card"
 
+export const revalidate = 60
+
 async function SavedWordList() {
   const { words, nextCursor } = await getPaginatedWords(10)
 
