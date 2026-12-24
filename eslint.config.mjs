@@ -9,6 +9,7 @@ const eslintConfig = defineConfig([
   ...nextTs,
   {
     files: ["**/*.{js,jsx,ts,tsx}"],
+    ignores: ["components/ui/**"],
     languageOptions: {
       parser: tsParser,
       parserOptions: { ecmaFeatures: { jsx: true } },
