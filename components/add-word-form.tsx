@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -32,6 +32,7 @@ import { useAppDispatch, useAppSelector } from "@/lib/store/hooks"
 import { selectCheckers, setCheckers } from "@/lib/store/preferences-slice"
 
 export function AddWordForm() {
+  const englishInputRef = useRef<HTMLInputElement>(null)
   const [english, setEnglish] = useState("")
   const [vietnamese, setVietnamese] = useState("")
   const [example, setExample] = useState("")
@@ -102,6 +103,7 @@ export function AddWordForm() {
           setVietnamese("")
           setExample("")
           reset()
+          englishInputRef.current?.focus()
         },
       }
     )
@@ -127,6 +129,7 @@ export function AddWordForm() {
             <Label htmlFor="english">English</Label>
             <div className="relative flex items-center">
               <Input
+                ref={englishInputRef}
                 id="english"
                 value={english}
                 disabled={fieldsLocked}
