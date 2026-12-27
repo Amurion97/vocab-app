@@ -81,6 +81,7 @@ test.describe("virtuoso infinite word list with search filter", () => {
   test("renders search input under Saved words with placeholder", async ({
     page,
   }) => {
+    await seedWord("placeholder-probe")
     await page.goto("/")
 
     const searchInput = page.getByPlaceholder(
