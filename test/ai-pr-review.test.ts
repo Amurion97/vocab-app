@@ -4,6 +4,7 @@ import test from "node:test"
 import {
   MODELS,
   buildCommentBody,
+  buildPrompt,
   orderModels,
   reviewDiff,
   selectReviewableFiles,
@@ -86,9 +87,71 @@ test("truncateDiff keeps whole files within the limit and notes the omission", (
   assert.ok(result.includes("1 file(s) omitted"))
 })
 
+test("truncateDiff names the files it omits", () => {
+  const sized = (path: string) =>
+    `diff --git a/${path} b/${path}\n${"x".repeat(15_000)}\n`
+  const small = sized("one.ts") + sized("lib/two.ts") + sized("three.ts")
+  const oversizedFirst =
+    `diff --git a/huge.ts b/huge.ts\n${"+aaaaaaaaa\n".repeat(2_500)}` +
+    sized("lib/two.ts")
+
+  assert.ok(
+    truncateDiff(small).includes("2 file(s) omitted: lib/two.ts, three.ts]")
+  )
+  assert.ok(
+    truncateDiff(oversizedFirst).includes("1 file(s) omitted: lib/two.ts]")
+  )
+})
+
 test("truncateDiff leaves a small diff untouched", () => {
   const diff = fileSection("a.ts") + fileSection("b.ts")
   assert.equal(truncateDiff(diff), diff)
+})
+
+test("buildPrompt puts the PR title and description after the untrusted-input warning", () => {
+  const prompt = buildPrompt({
+    context: "glossary",
+    adrs: [],
+    title: "feat: autofocus input",
+    description: "Refocus after saving a Word.",
+    diff: "the diff",
+  })
+
+  const warning = prompt.indexOf("untrusted input")
+  assert.ok(warning > 0)
+  assert.ok(prompt.indexOf("feat: autofocus input") > warning)
+  assert.ok(prompt.indexOf("Refocus after saving a Word.") > warning)
+  assert.ok(prompt.indexOf("the diff") > warning)
+})
+
+test("buildPrompt cuts a long PR description at 4000 characters", () => {
+  const prompt = buildPrompt({
+    context: "glossary",
+    adrs: [],
+    title: "title",
+    description: "z".repeat(4_001),
+    diff: "the diff",
+  })
+
+  assert.ok(prompt.includes("z".repeat(4_000)))
+  assert.ok(!prompt.includes("z".repeat(4_001)))
+  assert.ok(prompt.includes("[Description truncated at 4000 characters]"))
+})
+
+test("buildPrompt includes every ADR with its file name", () => {
+  const prompt = buildPrompt({
+    context: "glossary",
+    adrs: [
+      { name: "0001-list.md", text: "Query owns the list" },
+      { name: "0002-deps.md", text: "Inject deps" },
+    ],
+    title: "title",
+    description: "",
+    diff: "the diff",
+  })
+
+  assert.ok(prompt.includes('<adr file="0001-list.md">\nQuery owns the list'))
+  assert.ok(prompt.includes('<adr file="0002-deps.md">\nInject deps'))
 })
 
 test("reviewDiff falls back to the second model when the first is rate limited", async () => {
