@@ -54,7 +54,7 @@
     "@shadcn/lint": "^0.2.5",
     "@tailwindcss/postcss": "^4",
     "@types/kafkajs": "^1.9.0",
-    "@types/node": "^20",
+    "@types/node": "^26",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@typescript-eslint/parser": "^8.74.0",
