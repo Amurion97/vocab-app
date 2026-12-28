@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # TanStack Query owns the client-side Word list
