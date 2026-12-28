@@ -6,7 +6,7 @@ At the start of every task, read `.agents/skills/declaring-skill-usage/SKILL.md`
 
 ## Skills
 
-Team skills live in `.agents/skills/<slug>/SKILL.md` — a cross-agent location, so Codex, Cursor, Claude Code, and amp all read the same set. See `.agents/skills/README.md` for why that path and what belongs there.
+Team skills live in `.agents/skills/<slug>/SKILL.md` — a cross-agent location, so Codex, Cursor, Claude Code, and amp all read the same set.
 
 ## Agent skills
 

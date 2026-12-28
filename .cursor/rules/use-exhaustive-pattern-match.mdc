@@ -3,7 +3,7 @@ description: Use exhaustiveCheck so an unhandled pattern-match case is a type er
 globs: *.ts,*.tsx
 alwaysApply: false
 ---
-- Use `exhaustiveCheck` from [exhaustive-check.ts](mdc:lib/exhaustive-check.ts) at the end of a pattern match. The `never` argument makes an unhandled case a TypeScript error. If that case still runs, it throws. `assertUnreachable` is the same function.
+- Use `exhaustiveCheck` from [exhaustive-check.ts](mdc:lib/utils/exhaustive-check.ts) at the end of a pattern match. The `never` argument makes an unhandled case a TypeScript error. If that case still runs, it throws. `assertUnreachable` is the same function.
 - `exhaustiveCheck(x: never, errorMsg?: string)` throws `errorMsg` when it is passed, and `Unhandled case: ` plus the value when it is omitted.
 - Example 1:
   ```ts
