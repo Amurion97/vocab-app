@@ -2,7 +2,7 @@
 
 ## Declare the skills you use
 
-At the start of every task, read `.agents/skills/declaring-skill-usage/SKILL.md` and follow it. It requires declaring which Agent Skills you will use and confirming that plan before starting, announcing any skill added mid-task, and reporting every skill used with its concrete impact when finishing.
+At the start of every task, read `.agents/skills/declaring-skill-usage/SKILL.md` and follow it. It requires declaring which Agent Skills you will use before starting (pausing to confirm only on ambiguous or high-stakes skill choices), announcing any skill added mid-task, and reporting every skill used with its concrete impact when finishing.
 
 ## Skills
 
