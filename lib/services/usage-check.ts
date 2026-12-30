@@ -69,8 +69,7 @@ export const usageCheckRequestSchema = z
     {
       sentence: z
         .string({
-          required_error: "Missing word or sentence.",
-          invalid_type_error: "Missing word or sentence.",
+          error: "Missing word or sentence.",
         })
         .refine((val) => val.trim().length > 0, {
           message: "Write a sentence using the word.",
@@ -80,8 +79,7 @@ export const usageCheckRequestSchema = z
         (val) => parseCheckerSelection(val),
         z
           .array(z.enum(GRAMMAR_CHECKERS), {
-            invalid_type_error: "Choose LanguageTool, Groq, or both.",
-            required_error: "Choose LanguageTool, Groq, or both.",
+            error: "Choose LanguageTool, Groq, or both.",
           })
           .nonempty({
             message: "Choose LanguageTool, Groq, or both.",
@@ -92,8 +90,7 @@ export const usageCheckRequestSchema = z
       vietnamese: z.string().optional(),
     },
     {
-      required_error: "Missing word or sentence.",
-      invalid_type_error: "Missing word or sentence.",
+      error: "Missing word or sentence.",
     }
   )
   .superRefine((data, ctx) => {

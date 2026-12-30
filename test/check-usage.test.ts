@@ -43,6 +43,51 @@ function request(body: unknown) {
   })
 }
 
+test("null body returns 400 with missing word or sentence", async () => {
+  const response = await handleUsageCheck(request(null), standIns())
+
+  assert.equal(response.status, 400)
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    error: "Missing word or sentence.",
+  })
+})
+
+test("missing sentence returns 400 with missing word or sentence", async () => {
+  const response = await handleUsageCheck(
+    request({
+      english: "run",
+      vietnamese: "chạy",
+      checkers: ["LanguageTool"],
+    }),
+    standIns()
+  )
+
+  assert.equal(response.status, 400)
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    error: "Missing word or sentence.",
+  })
+})
+
+test("non-string sentence returns 400 with missing word or sentence", async () => {
+  const response = await handleUsageCheck(
+    request({
+      english: "run",
+      vietnamese: "chạy",
+      sentence: 123,
+      checkers: ["LanguageTool"],
+    }),
+    standIns()
+  )
+
+  assert.equal(response.status, 400)
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    error: "Missing word or sentence.",
+  })
+})
+
 test("empty checker selection is rejected before any checker runs", async () => {
   const response = await handleUsageCheck(
     request({
