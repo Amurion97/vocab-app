@@ -40,8 +40,7 @@ function statusForErrorKind(kind: PronunciationErrorKind): number {
 export const pronunciationQuerySchema = z.object({
   word: z
     .string({
-      required_error: "A word of 1-100 characters is required.",
-      invalid_type_error: "A word of 1-100 characters is required.",
+      error: "A word of 1-100 characters is required.",
     })
     .transform((val) => val.trim())
     .refine((val) => val.length >= 1 && val.length <= 100, {
