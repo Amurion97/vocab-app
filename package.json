@@ -10,6 +10,7 @@
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
+    "audit": "bun run scripts/audit.ts",
     "with-env": "dotenv -e .env.local -e .env --",
     "test": "node --experimental-strip-types --import ./test/register.mjs --test test/*.test.ts",
     "send-email-test": "bun run with-env -- node --experimental-strip-types --import ./test/register.mjs --test test/nudge-email.e2e.ts",
