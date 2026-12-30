@@ -55,11 +55,10 @@ function themeButtonLabel(theme: string | undefined) {
 }
 
 export function ThemeToggle() {
-  const { theme, setTheme } = useTheme()
+  const { theme } = useTheme()
   const [open, setOpen] = React.useState(false)
   const ready = useClientReady()
   const shownTheme = ready && isThemeChoice(theme) ? theme : undefined
-  const selected = shownTheme ?? ""
 
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
@@ -88,38 +87,7 @@ export function ThemeToggle() {
               "motion-reduce:animate-none"
             )}
           >
-            <Menu.RadioGroup
-              value={selected}
-              onValueChange={(value) => {
-                if (isThemeChoice(value)) {
-                  setTheme(value)
-                }
-              }}
-            >
-              {THEME_OPTIONS.map(({ value, label, hint, Icon }) => (
-                <Menu.RadioItem
-                  key={value}
-                  value={value}
-                  closeOnClick
-                  className="flex min-h-11 cursor-default items-center gap-2 rounded-lg px-2.5 outline-none select-none focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:bg-muted"
-                >
-                  <Icon className="size-4 shrink-0" aria-hidden />
-                  <span className="flex min-w-0 flex-col items-start">
-                    <span>{label}</span>
-                    {hint ? (
-                      <span className="text-xs text-muted-foreground">
-                        {hint}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="ml-auto size-4">
-                    <Menu.RadioItemIndicator>
-                      <CheckIcon className="size-4" aria-hidden />
-                    </Menu.RadioItemIndicator>
-                  </span>
-                </Menu.RadioItem>
-              ))}
-            </Menu.RadioGroup>
+            <ThemeRadioGroup />
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
@@ -149,5 +117,45 @@ function ThemeIcon({ theme }: { theme: string | undefined }) {
       <span className="sr-only dark:hidden">Switch to dark theme</span>
       <span className="sr-only hidden dark:block">Switch to light theme</span>
     </span>
+  )
+}
+
+export function ThemeRadioGroup() {
+  const { theme, setTheme } = useTheme()
+  const ready = useClientReady()
+  const shownTheme = ready && isThemeChoice(theme) ? theme : undefined
+  const selected = shownTheme ?? ""
+
+  return (
+    <Menu.RadioGroup
+      value={selected}
+      onValueChange={(value) => {
+        if (isThemeChoice(value)) {
+          setTheme(value)
+        }
+      }}
+    >
+      {THEME_OPTIONS.map(({ value, label, hint, Icon }) => (
+        <Menu.RadioItem
+          key={value}
+          value={value}
+          closeOnClick
+          className="flex min-h-11 cursor-default items-center gap-2 rounded-lg px-2.5 outline-none select-none focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:bg-muted"
+        >
+          <Icon className="size-4 shrink-0" aria-hidden />
+          <span className="flex min-w-0 flex-col items-start">
+            <span>{label}</span>
+            {hint ? (
+              <span className="text-xs text-muted-foreground">{hint}</span>
+            ) : null}
+          </span>
+          <span className="ml-auto size-4">
+            <Menu.RadioItemIndicator>
+              <CheckIcon className="size-4" aria-hidden />
+            </Menu.RadioItemIndicator>
+          </span>
+        </Menu.RadioItem>
+      ))}
+    </Menu.RadioGroup>
   )
 }
