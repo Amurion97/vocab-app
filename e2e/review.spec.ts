@@ -262,7 +262,7 @@ test.describe("review flow", () => {
     const cardTitle = page
       .locator('[data-slot="card-title"]')
       .filter({ hasText: PHRASE_WORD.vietnamese })
-    const guess = page.getByPlaceholder("Type the English word…")
+    const guess = page.getByRole("textbox", { name: "English word" })
     await expect(cardTitle).toBeVisible()
     await expect(
       page.getByText(PHRASE_WORD.english, { exact: true })
@@ -319,6 +319,11 @@ test.describe("review flow", () => {
 
     await nextHintButton.click()
     await expect(page.getByText(/g i v _  _ _ \(6 letters\)/)).toBeVisible()
+
+    await nextHintButton.click()
+    await nextHintButton.click()
+    await expect(page.getByText(/g i v e  u _ \(6 letters\)/)).toBeVisible()
+    await expect(nextHintButton).toBeHidden()
   })
 
   test("revealing the productive answer does not penalize the learner, and direction survives reload", async ({
@@ -379,8 +384,13 @@ test.describe("review flow", () => {
   }) => {
     await seedWord(PASS_WORD)
     await openSeededReview(page)
+    // Pause only once the card has hydrated; a paused clock can stall rendering.
+    await expect(
+      page.getByRole("button", { name: "Reveal meaning" })
+    ).toBeVisible()
     await page.clock.pauseAt(new Date("2026-01-01T00:00:00Z"))
     await page.getByRole("button", { name: "Mixed" }).click()
+    await expect(page.getByText("Rolling direction…")).toBeVisible()
 
     await expect(
       page.getByText(PASS_WORD.english, { exact: true })
@@ -415,8 +425,13 @@ test.describe("review flow", () => {
   test("switching away from mixed cancels the roll", async ({ page }) => {
     await seedWord(PASS_WORD)
     await openSeededReview(page)
+    // Pause only once the card has hydrated; a paused clock can stall rendering.
+    await expect(
+      page.getByRole("button", { name: "Reveal meaning" })
+    ).toBeVisible()
     await page.clock.pauseAt(new Date("2026-01-01T00:00:00Z"))
     await page.getByRole("button", { name: "Mixed" }).click()
+    await expect(page.getByText("Rolling direction…")).toBeVisible()
     await expect(
       page.getByText(PASS_WORD.english, { exact: true })
     ).toBeHidden()
@@ -438,8 +453,13 @@ test.describe("review flow", () => {
     await seedWord(PASS_WORD)
     await page.emulateMedia({ reducedMotion: "reduce" })
     await openSeededReview(page)
+    // Pause only once the card has hydrated; a paused clock can stall rendering.
+    await expect(
+      page.getByRole("button", { name: "Reveal meaning" })
+    ).toBeVisible()
     await page.clock.pauseAt(new Date("2026-01-01T00:00:00Z"))
     await page.getByRole("button", { name: "Mixed" }).click()
+    await expect(page.getByText("Rolling direction…")).toBeVisible()
     await page.clock.runFor(1)
 
     await expect(

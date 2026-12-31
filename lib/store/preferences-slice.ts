@@ -10,6 +10,7 @@ const CHECKERS_STORAGE_KEY = "vocab.preferences.checkers"
 const REVIEW_DIRECTION_STORAGE_KEY = "vocab.preferences.reviewDirection"
 
 export type ReviewDirection = "en_to_vi" | "vi_to_en" | "mixed"
+export type RecallDirection = Exclude<ReviewDirection, "mixed">
 
 export type PreferencesState = {
   checkers: ActiveGrammarChecker[]

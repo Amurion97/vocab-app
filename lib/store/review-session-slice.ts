@@ -25,11 +25,13 @@ export const reviewSessionSchema = z.object({
   passedCount: z.number(),
   failedCount: z.number(),
   startedAt: z.number().nullable(),
-  directionLocked: z.boolean().default(false),
 })
 
 export type ReviewAttempt = z.infer<typeof reviewAttemptSchema>
-export type ReviewSessionState = z.infer<typeof reviewSessionSchema>
+export type PersistedReviewSession = z.infer<typeof reviewSessionSchema>
+export type ReviewSessionState = PersistedReviewSession & {
+  directionLocked: boolean
+}
 
 export const initialReviewSessionState: ReviewSessionState = {
   attempts: [],
@@ -64,8 +66,11 @@ export const reviewSessionSlice = createSlice({
         state.currentStreak = 0
       }
     },
-    hydrateSession(_state, action: PayloadAction<ReviewSessionState>) {
-      return action.payload
+    hydrateSession(state, action: PayloadAction<PersistedReviewSession>) {
+      return {
+        ...action.payload,
+        directionLocked: state.directionLocked,
+      }
     },
     resetSession(state) {
       return {
@@ -117,15 +122,11 @@ export function selectAttempts(state: RootState) {
   return state.reviewSession.attempts
 }
 
-export function parseStoredSession(raw: unknown): ReviewSessionState | null {
+export function parseStoredSession(
+  raw: unknown
+): PersistedReviewSession | null {
   const result = reviewSessionSchema.safeParse(raw)
-  if (!result.success) {
-    return null
-  }
-  return {
-    ...result.data,
-    directionLocked: false,
-  }
+  return result.success ? result.data : null
 }
 
 export function syncSessionPersistence(store: AppStore) {
@@ -151,7 +152,8 @@ export function syncSessionPersistence(store: AppStore) {
     try {
       window.sessionStorage.setItem(
         SESSION_STORAGE_KEY,
-        JSON.stringify(nextSession)
+        // Parsing strips Redux-only fields such as directionLocked
+        JSON.stringify(reviewSessionSchema.parse(nextSession))
       )
     } catch {
       // Ignore storage quota / privacy mode errors

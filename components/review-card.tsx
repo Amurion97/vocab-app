@@ -34,19 +34,21 @@ import {
   useHydratedCheckers,
   useHydratedReviewDirection,
 } from "@/lib/store/hooks"
-import { setCheckers } from "@/lib/store/preferences-slice"
+import {
+  setCheckers,
+  type RecallDirection,
+} from "@/lib/store/preferences-slice"
 import {
   recordAttempt,
   setDirectionLocked,
 } from "@/lib/store/review-session-slice"
 import { exhaustiveCheck } from "@/lib/utils/exhaustive-check"
-import { countLetters, generateHint } from "@/lib/utils/review-hint"
+import { isCorrectAnswer } from "@/lib/utils/review-answer"
+import { generateHint, maxHintLevel } from "@/lib/utils/review-hint"
 
-export { countLetters, generateHint } from "@/lib/utils/review-hint"
+type ReviewPhase = "rolling_direction" | "recalling" | "writing_sentence"
 
-export type ReviewPhase = "rolling_direction" | "recalling" | "writing_sentence"
-
-export type ReviewCardStep =
+type ReviewCardStep =
   | "rolling_direction"
   | "recalling_en_to_vi"
   | "recalling_vi_to_en"
@@ -108,7 +110,7 @@ function renderCardHeader(step: ReviewCardStep, word: Word) {
 
 function deriveStep(
   phase: ReviewPhase,
-  effectiveDirection: "en_to_vi" | "vi_to_en" | null
+  effectiveDirection: RecallDirection | null
 ): ReviewCardStep {
   switch (phase) {
     case "writing_sentence":
@@ -133,15 +135,13 @@ export function ReviewCard({ word }: { word: Word }) {
   const reviewDirection = useHydratedReviewDirection()
 
   const [isSentenceUnlocked, setIsSentenceUnlocked] = useState(false)
-  const [mixedOutcome, setMixedOutcome] = useState<
-    "en_to_vi" | "vi_to_en" | null
-  >(null)
+  const [mixedOutcome, setMixedOutcome] = useState<RecallDirection | null>(null)
   const [guess, setGuess] = useState("")
   const [guessStatus, setGuessStatus] = useState<
     "idle" | "wrong" | "correct" | "revealed"
   >("idle")
   const [hintLevel, setHintLevel] = useState(0)
-  const totalHintLetters = countLetters(word.english)
+  const hintLimit = maxHintLevel(word.english)
   const sentenceInputRef = useRef<HTMLTextAreaElement>(null)
 
   const [isNavigating, setIsNavigating] = useState(false)
@@ -213,22 +213,15 @@ export function ReviewCard({ word }: { word: Word }) {
     }
   }, [isSentenceUnlocked])
 
-  function handleRevealMeaning() {
+  function unlockSentence() {
     setIsSentenceUnlocked(true)
     dispatch(setDirectionLocked(true))
   }
 
   function handleCheckWord() {
-    const normalizedGuess = guess.trim().replace(/\s+/g, " ").toLowerCase()
-    const normalizedTarget = word.english
-      .trim()
-      .replace(/\s+/g, " ")
-      .toLowerCase()
-
-    if (normalizedGuess === normalizedTarget) {
+    if (isCorrectAnswer(guess, word.english)) {
       setGuessStatus("correct")
-      setIsSentenceUnlocked(true)
-      dispatch(setDirectionLocked(true))
+      unlockSentence()
     } else {
       setGuessStatus("wrong")
     }
@@ -236,8 +229,7 @@ export function ReviewCard({ word }: { word: Word }) {
 
   function handleRevealProductive() {
     setGuessStatus("revealed")
-    setIsSentenceUnlocked(true)
-    dispatch(setDirectionLocked(true))
+    unlockSentence()
   }
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -305,7 +297,7 @@ export function ReviewCard({ word }: { word: Word }) {
 
         {step === "recalling_en_to_vi" ? (
           <div className="flex flex-col gap-3">
-            <Button type="button" onClick={handleRevealMeaning}>
+            <Button type="button" onClick={unlockSentence}>
               Reveal meaning
             </Button>
           </div>
@@ -331,6 +323,7 @@ export function ReviewCard({ word }: { word: Word }) {
 
             <div className="flex flex-col gap-2">
               <Input
+                aria-label="English word"
                 value={guess}
                 placeholder="Type the English word…"
                 onChange={(e) => setGuess(e.target.value)}
@@ -347,12 +340,12 @@ export function ReviewCard({ word }: { word: Word }) {
               <Button type="button" onClick={handleCheckWord}>
                 Check word
               </Button>
-              {hintLevel < totalHintLetters ? (
+              {hintLevel < hintLimit ? (
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() =>
-                    setHintLevel((prev) => Math.min(prev + 1, totalHintLetters))
+                    setHintLevel((prev) => Math.min(prev + 1, hintLimit))
                   }
                 >
                   {hintLevel === 0 ? "Show hint" : "Next hint"}
