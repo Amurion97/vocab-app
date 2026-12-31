@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import type { Word } from "@prisma/client"
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
@@ -12,7 +12,10 @@ import {
   GrammarCheckerPicker,
 } from "@/components/grammar-checkers"
 import { UsageCheckActions } from "@/components/usage-check-actions"
-import { PronounceButton } from "@/components/pronounce-button"
+import {
+  PronounceButton,
+  type PronounceHandle,
+} from "@/components/pronounce-button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -32,8 +35,23 @@ import { useAppDispatch, useAppSelector } from "@/lib/store/hooks"
 import { selectCheckers, setCheckers } from "@/lib/store/preferences-slice"
 import { recordAttempt } from "@/lib/store/review-session-slice"
 
+function isTypingTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) {
+    return false
+  }
+
+  return (
+    target.isContentEditable ||
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT"
+  )
+}
+
 export function ReviewCard({ word }: { word: Word }) {
   const router = useRouter()
+  const pronounceRef = useRef<PronounceHandle>(null)
+  const lastPlayedWordIdRef = useRef<string | null>(null)
   const reminders = parseIssues(word.issues)
   const [sentence, setSentence] = useState("")
   const dispatch = useAppDispatch()
@@ -94,12 +112,71 @@ export function ReviewCard({ word }: { word: Word }) {
     })
   }
 
+  useEffect(() => {
+    if (lastPlayedWordIdRef.current === word.id) {
+      return
+    }
+    lastPlayedWordIdRef.current = word.id
+    pronounceRef.current?.play()
+  }, [word.id])
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat) {
+        return
+      }
+
+      // On macOS, Option+P produces character composition with event.key === "π".
+      // We check event.code === "KeyP" to detect the physical key 'P' regardless of layout,
+      // as well as event.key for fallback.
+      const isP =
+        event.code === "KeyP" ||
+        event.key?.toLowerCase() === "p" ||
+        (event.altKey && event.key === "π")
+
+      if (!isP) {
+        return
+      }
+
+      // Alt+P / Option+P works from anywhere (even when typing in the sentence textarea)
+      if (event.altKey && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault()
+        pronounceRef.current?.play()
+        return
+      }
+
+      // Bare 'P' only triggers when not focused in an input/textarea
+      if (
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey
+      ) {
+        if (isTypingTarget(event.target)) {
+          return
+        }
+        event.preventDefault()
+        pronounceRef.current?.play()
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+    }
+  }, [])
+
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <span>{word.english}</span>
-          <PronounceButton word={word.english} size="sm" />
+          <PronounceButton
+            ref={pronounceRef}
+            word={word.english}
+            size="sm"
+            title="Listen to pronunciation (P or Alt+P)"
+          />
         </CardTitle>
         <CardDescription>Vietnamese meaning: {word.vietnamese}</CardDescription>
       </CardHeader>

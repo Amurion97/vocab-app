@@ -1,6 +1,12 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Loader2Icon, Volume2Icon } from "lucide-react"
 
@@ -10,12 +16,18 @@ import { Button } from "@/components/ui/button"
 const SILENT_AUDIO =
   "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA="
 
+export type PronounceHandle = {
+  play: () => void
+}
+
 type PronounceButtonProps = {
   word: string
   disabled?: boolean
   size?: "default" | "sm" | "icon" | "icon-sm" | "icon-xs"
   variant?: "outline" | "ghost" | "secondary"
   className?: string
+  title?: string
+  ref?: React.Ref<PronounceHandle>
 }
 
 export function PronounceButton({
@@ -24,9 +36,12 @@ export function PronounceButton({
   size = "icon",
   variant = "outline",
   className,
+  title,
+  ref,
 }: PronounceButtonProps) {
   const [isPlaying, setIsPlaying] = useState(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const isSpeakingRef = useRef(false)
 
   const trimmed = word.trim()
   const normalizedKey = trimmed.toLowerCase()
@@ -69,6 +84,10 @@ export function PronounceButton({
         audioRef.current.pause()
         audioRef.current = null
       }
+      if (typeof window !== "undefined" && window.speechSynthesis) {
+        window.speechSynthesis.cancel()
+      }
+      isSpeakingRef.current = false
     }
   }, [])
 
@@ -77,6 +96,9 @@ export function PronounceButton({
       return
     }
     try {
+      if (audioRef.current) {
+        audioRef.current.pause()
+      }
       window.speechSynthesis.cancel()
       const utterance = new SpeechSynthesisUtterance(text)
       utterance.lang = "en-US"
@@ -97,39 +119,48 @@ export function PronounceButton({
     }
   }, [])
 
-  const playAudio = useCallback(
-    (src: string, fallbackWord: string) => {
-      if (!audioRef.current) {
-        audioRef.current = new Audio()
-      }
-      const audio = audioRef.current
-      audio.pause()
-      audio.src = src
-      audio.currentTime = 0
+  const playAudio = useCallback((src: string) => {
+    if (typeof window !== "undefined" && window.speechSynthesis) {
+      window.speechSynthesis.cancel()
+    }
+    if (!audioRef.current) {
+      audioRef.current = new Audio()
+    }
+    const audio = audioRef.current
+    audio.pause()
+    audio.src = src
+    audio.currentTime = 0
 
-      setIsPlaying(true)
-      const onEnded = () => {
-        setIsPlaying(false)
-        audio.removeEventListener("ended", onEnded)
-        audio.removeEventListener("error", onError)
-      }
-      const onError = () => {
-        setIsPlaying(false)
-        audio.removeEventListener("ended", onEnded)
-        audio.removeEventListener("error", onError)
-        fallbackToSpeech(fallbackWord)
-      }
-      audio.addEventListener("ended", onEnded)
-      audio.addEventListener("error", onError)
-      void audio.play().catch(onError)
-    },
-    [fallbackToSpeech]
-  )
+    setIsPlaying(true)
+    const onEnded = () => {
+      setIsPlaying(false)
+      isSpeakingRef.current = false
+      audio.removeEventListener("ended", onEnded)
+      audio.removeEventListener("error", onError)
+    }
+    const onError = () => {
+      setIsPlaying(false)
+      isSpeakingRef.current = false
+      audio.removeEventListener("ended", onEnded)
+      audio.removeEventListener("error", onError)
+    }
+    audio.addEventListener("ended", onEnded)
+    audio.addEventListener("error", onError)
+    void audio.play().catch(onError)
+  }, [])
 
   const onSpeak = useCallback(async () => {
-    if (!trimmed) {
+    if (
+      !trimmed ||
+      disabled ||
+      isSpeakingRef.current ||
+      isFetching ||
+      isPlaying
+    ) {
       return
     }
+
+    isSpeakingRef.current = true
 
     if (!audioRef.current) {
       audioRef.current = new Audio()
@@ -137,7 +168,7 @@ export function PronounceButton({
     const audio = audioRef.current
 
     if (cachedAudio) {
-      playAudio(cachedAudio, trimmed)
+      playAudio(cachedAudio)
       return
     }
 
@@ -151,15 +182,43 @@ export function PronounceButton({
     try {
       const result = await refetch()
       if (result.data) {
-        playAudio(result.data, trimmed)
+        playAudio(result.data)
       } else {
         // Quota exhausted or upstream failure: the user still hears the word.
         fallbackToSpeech(trimmed)
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return
+      }
       fallbackToSpeech(trimmed)
+    } finally {
+      // If cached or fetched audio started playing, isSpeakingRef is cleared on end/error.
+      // If fetch failed or resulted in fallback, clear immediately.
+      if (!audioRef.current || audioRef.current.paused) {
+        isSpeakingRef.current = false
+      }
     }
-  }, [trimmed, cachedAudio, playAudio, refetch, fallbackToSpeech])
+  }, [
+    trimmed,
+    disabled,
+    isFetching,
+    isPlaying,
+    cachedAudio,
+    playAudio,
+    refetch,
+    fallbackToSpeech,
+  ])
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      play: () => {
+        void onSpeak()
+      },
+    }),
+    [onSpeak]
+  )
 
   const inactive = disabled || isFetching || isPlaying || !trimmed
 
@@ -171,7 +230,8 @@ export function PronounceButton({
       className={className}
       disabled={inactive}
       onClick={() => void onSpeak()}
-      aria-label="Listen to pronunciation"
+      aria-label={title ?? "Listen to pronunciation"}
+      title={title}
     >
       {isFetching ? (
         <Loader2Icon className="animate-spin" aria-hidden />
