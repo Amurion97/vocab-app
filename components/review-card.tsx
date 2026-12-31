@@ -1,19 +1,16 @@
 "use client"
 
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useEffect, useState } from "react"
 import type { Word } from "@prisma/client"
-import { CircleAlertIcon, CircleCheckIcon, Dices } from "lucide-react"
-import { useRouter } from "next/navigation"
+import { Dices } from "lucide-react"
 
-import { parseIssues, reminderLabel } from "@/lib/services/issues"
+import { GrammarCheckerCredit } from "@/components/grammar-checkers"
+import { ProductiveRecall } from "@/components/productive-recall"
 import {
-  GrammarCheckSections,
-  GrammarCheckerCredit,
-  GrammarCheckerPicker,
-} from "@/components/grammar-checkers"
-import { UsageCheckActions } from "@/components/usage-check-actions"
-import { PronounceButton } from "@/components/pronounce-button"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+  ReviewCardHeading,
+  type ReviewCardStep,
+} from "@/components/review-card-heading"
+import { SentenceWriting } from "@/components/sentence-writing"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -24,89 +21,18 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useUsageCheck } from "@/hooks/use-usage-check"
 import {
   useAppDispatch,
   useHydratedCheckers,
   useHydratedReviewDirection,
 } from "@/lib/store/hooks"
-import {
-  setCheckers,
-  type RecallDirection,
-} from "@/lib/store/preferences-slice"
-import {
-  recordAttempt,
-  setDirectionLocked,
-} from "@/lib/store/review-session-slice"
+import { type RecallDirection } from "@/lib/store/preferences-slice"
+import { setDirectionLocked } from "@/lib/store/review-session-slice"
 import { exhaustiveCheck } from "@/lib/utils/exhaustive-check"
 import { isCorrectAnswer } from "@/lib/utils/review-answer"
-import { generateHint, maxHintLevel } from "@/lib/utils/review-hint"
 
 type ReviewPhase = "rolling_direction" | "recalling" | "writing_sentence"
-
-type ReviewCardStep =
-  | "rolling_direction"
-  | "recalling_en_to_vi"
-  | "recalling_vi_to_en"
-  | "writing_sentence"
-
-function renderCardHeader(step: ReviewCardStep, word: Word) {
-  switch (step) {
-    case "rolling_direction":
-      return (
-        <>
-          <CardTitle className="flex items-center gap-2 text-muted-foreground">
-            <Dices className="h-5 w-5 animate-spin" />
-            <span>Rolling direction…</span>
-          </CardTitle>
-          <CardDescription>
-            Picking Review direction for this word
-          </CardDescription>
-        </>
-      )
-    case "recalling_vi_to_en":
-      return (
-        <>
-          <CardTitle className="flex items-center gap-2">
-            <span>{word.vietnamese}</span>
-          </CardTitle>
-          <CardDescription>
-            Recall and type the English word from memory
-          </CardDescription>
-        </>
-      )
-    case "recalling_en_to_vi":
-      return (
-        <>
-          <CardTitle className="flex items-center gap-2">
-            <span>{word.english}</span>
-            <PronounceButton word={word.english} size="sm" />
-          </CardTitle>
-          <CardDescription>
-            Recall the Vietnamese meaning before writing a sentence
-          </CardDescription>
-        </>
-      )
-    case "writing_sentence":
-      return (
-        <>
-          <CardTitle className="flex items-center gap-2">
-            <span>{word.english}</span>
-            <PronounceButton word={word.english} size="sm" />
-          </CardTitle>
-          <CardDescription>
-            Vietnamese meaning: {word.vietnamese}
-          </CardDescription>
-        </>
-      )
-    default:
-      return exhaustiveCheck(step)
-  }
-}
 
 function deriveStep(
   phase: ReviewPhase,
@@ -127,9 +53,6 @@ function deriveStep(
 }
 
 export function ReviewCard({ word }: { word: Word }) {
-  const router = useRouter()
-  const reminders = parseIssues(word.issues)
-  const [sentence, setSentence] = useState("")
   const dispatch = useAppDispatch()
   const checkers = useHydratedCheckers()
   const reviewDirection = useHydratedReviewDirection()
@@ -141,24 +64,6 @@ export function ReviewCard({ word }: { word: Word }) {
     "idle" | "wrong" | "correct" | "revealed"
   >("idle")
   const [hintLevel, setHintLevel] = useState(0)
-  const hintLimit = maxHintLevel(word.english)
-  const sentenceInputRef = useRef<HTMLTextAreaElement>(null)
-
-  const [isNavigating, setIsNavigating] = useState(false)
-  const [, startTransition] = useTransition()
-  const {
-    result,
-    error,
-    isBusy,
-    isChecking,
-    canCancel,
-    grammarChecks,
-    meaningResult,
-    retryStatus,
-    check,
-    cancel,
-    reset,
-  } = useUsageCheck()
 
   const [prevDirection, setPrevDirection] = useState(reviewDirection)
   if (prevDirection !== reviewDirection) {
@@ -207,12 +112,6 @@ export function ReviewCard({ word }: { word: Word }) {
     }
   }, [reviewDirection, isSentenceUnlocked])
 
-  useEffect(() => {
-    if (isSentenceUnlocked) {
-      sentenceInputRef.current?.focus()
-    }
-  }, [isSentenceUnlocked])
-
   function unlockSentence() {
     setIsSentenceUnlocked(true)
     dispatch(setDirectionLocked(true))
@@ -232,53 +131,15 @@ export function ReviewCard({ word }: { word: Word }) {
     unlockSentence()
   }
 
-  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (isChecking) {
-      return
-    }
-    if (checkers.length === 0) {
-      return
-    }
-    const submittedSentence = sentence.trim()
-    check(
-      { wordId: word.id, sentence, checkers },
-      {
-        onSuccess: (checkResult) => {
-          dispatch(
-            recordAttempt({
-              wordId: word.id,
-              english: word.english,
-              vietnamese: word.vietnamese,
-              sentence: submittedSentence,
-              passed: checkResult.passed,
-              timestamp: Date.now(),
-            })
-          )
-        },
-      }
-    )
-  }
-
-  function onTryAgain() {
-    reset()
-  }
-
-  function onNext() {
-    setIsNavigating(true)
-    startTransition(() => {
-      router.push(`/review?after=${word.id}`)
-      router.refresh()
-    })
-  }
-
   if (!reviewDirection) {
     return <ReviewCardSkeleton />
   }
 
   return (
     <Card>
-      <CardHeader>{renderCardHeader(step, word)}</CardHeader>
+      <CardHeader>
+        <ReviewCardHeading step={step} word={word} />
+      </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-wrap gap-1.5">
           <Badge variant="secondary">Reviewed {word.timesReviewed}</Badge>
@@ -304,264 +165,24 @@ export function ReviewCard({ word }: { word: Word }) {
         ) : null}
 
         {step === "recalling_vi_to_en" ? (
-          <div className="flex flex-col gap-3">
-            {guessStatus === "wrong" ? (
-              <Alert variant="destructive">
-                <CircleAlertIcon />
-                <AlertTitle>Not quite, try again</AlertTitle>
-                <AlertDescription>
-                  Check your spelling or request a hint below.
-                </AlertDescription>
-              </Alert>
-            ) : null}
-
-            {hintLevel > 0 ? (
-              <div className="rounded-md border bg-muted/40 p-3 font-mono text-sm tracking-wider whitespace-pre-wrap">
-                {generateHint(word.english, hintLevel)}
-              </div>
-            ) : null}
-
-            <div className="flex flex-col gap-2">
-              <Input
-                aria-label="English word"
-                value={guess}
-                placeholder="Type the English word…"
-                onChange={(e) => setGuess(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault()
-                    handleCheckWord()
-                  }
-                }}
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" onClick={handleCheckWord}>
-                Check word
-              </Button>
-              {hintLevel < hintLimit ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() =>
-                    setHintLevel((prev) => Math.min(prev + 1, hintLimit))
-                  }
-                >
-                  {hintLevel === 0 ? "Show hint" : "Next hint"}
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={handleRevealProductive}
-              >
-                {"I don't know / Reveal"}
-              </Button>
-            </div>
-          </div>
+          <ProductiveRecall
+            word={word}
+            guess={guess}
+            isWrong={guessStatus === "wrong"}
+            hintLevel={hintLevel}
+            onGuessChange={setGuess}
+            onHintLevelChange={setHintLevel}
+            onCheckWord={handleCheckWord}
+            onReveal={handleRevealProductive}
+          />
         ) : null}
 
         {step === "writing_sentence" ? (
-          <>
-            {guessStatus === "correct" ? (
-              <Badge
-                variant="outline"
-                className="border-green-600/30 bg-green-500/10 text-green-700 dark:text-green-400"
-              >
-                <CircleCheckIcon />
-                Correct!
-              </Badge>
-            ) : null}
-
-            {guessStatus === "revealed" ? (
-              <Alert>
-                <AlertDescription>
-                  Pretesting primes your memory trace. Now use it in a sentence.
-                </AlertDescription>
-              </Alert>
-            ) : null}
-
-            {word.example ? (
-              <p className="text-sm text-muted-foreground">
-                Your note: {word.example}
-              </p>
-            ) : null}
-
-            {reminders.length > 0 && !result ? (
-              <Alert>
-                <CircleAlertIcon />
-                <AlertTitle>Last time</AlertTitle>
-                <AlertDescription>
-                  <ul className="list-disc pl-4">
-                    {reminders.map((issue, index) => (
-                      <li
-                        key={`${issue.source}-${issue.checker ?? ""}-${issue.message}-${index}`}
-                      >
-                        {reminderLabel(issue)}
-                      </li>
-                    ))}
-                  </ul>
-                </AlertDescription>
-              </Alert>
-            ) : null}
-
-            {result ? (
-              <div className="flex flex-col gap-3">
-                <Alert variant={result.passed ? "default" : "destructive"}>
-                  {result.passed ? <CircleCheckIcon /> : <CircleAlertIcon />}
-                  <AlertTitle>
-                    {result.passed ? "Passed" : "Try again"}
-                  </AlertTitle>
-                  <AlertDescription>
-                    <p className="text-foreground">
-                      You wrote:
-                      <br />
-                      &quot;{sentence.trim()}&quot;
-                    </p>
-                    <p>{result.feedback}</p>
-                  </AlertDescription>
-                </Alert>
-                {!result.wordPresent ? (
-                  <p className="text-sm text-destructive">
-                    The target word was not found in your sentence.
-                  </p>
-                ) : null}
-                {result.suggestion && !result.passed ? (
-                  <p className="text-sm text-muted-foreground">
-                    Try: {result.suggestion}
-                  </p>
-                ) : null}
-                <GrammarCheckSections
-                  checks={result.grammarChecks}
-                  warningNote="These do not fail the review."
-                />
-                {result.passed ? (
-                  <Button
-                    type="button"
-                    onClick={onNext}
-                    disabled={isNavigating}
-                  >
-                    {isNavigating ? "Loading…" : "Next word"}
-                  </Button>
-                ) : (
-                  // <div className="flex flex-col gap-2 md:flex-row">
-                  // using flex requires manual content fill (flex-1) for each item
-                  // while using grid removes this because it because grid put layout first
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <Button
-                      type="button"
-                      onClick={onTryAgain}
-                      disabled={isNavigating}
-                      // className="md:flex-1"
-                    >
-                      Try again
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={onNext}
-                      disabled={isNavigating}
-                      // className="md:flex-1"
-                    >
-                      {isNavigating ? "Loading…" : "Next word"}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <form className="flex flex-col gap-3" onSubmit={onSubmit}>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="sentence">
-                    Write a sentence using this word
-                  </Label>
-                  <Textarea
-                    ref={sentenceInputRef}
-                    id="sentence"
-                    value={sentence}
-                    disabled={isChecking}
-                    onChange={(event) => {
-                      setSentence(event.target.value)
-                      reset()
-                    }}
-                    placeholder={`Use “${word.english}” in a sentence.`}
-                    required
-                  />
-                </div>
-                {isBusy ? (
-                  <Alert>
-                    <CircleAlertIcon />
-                    <AlertTitle>Usage check is busy</AlertTitle>
-                    <AlertDescription>Try again in a moment.</AlertDescription>
-                  </Alert>
-                ) : error ? (
-                  <p className="text-sm text-destructive">{error}</p>
-                ) : null}
-                {isChecking && retryStatus ? (
-                  <p className="text-sm text-muted-foreground">
-                    Checking meaning is busy, retrying (attempt{" "}
-                    {retryStatus.attempt} of {retryStatus.maxAttempts})…
-                  </p>
-                ) : null}
-                {isChecking && meaningResult ? (
-                  <div className="flex flex-col gap-3">
-                    <Alert
-                      variant={meaningResult.passed ? "default" : "destructive"}
-                    >
-                      {meaningResult.passed ? (
-                        <CircleCheckIcon />
-                      ) : (
-                        <CircleAlertIcon />
-                      )}
-                      <AlertTitle>
-                        {meaningResult.passed ? "Passed" : "Try again"}
-                      </AlertTitle>
-                      <AlertDescription>
-                        <p className="text-foreground">
-                          You wrote:
-                          <br />
-                          &quot;{sentence.trim()}&quot;
-                        </p>
-                        <p>{meaningResult.feedback}</p>
-                      </AlertDescription>
-                    </Alert>
-                    {!meaningResult.wordPresent ? (
-                      <p className="text-sm text-destructive">
-                        The target word was not found in your sentence.
-                      </p>
-                    ) : null}
-                    {meaningResult.suggestion && !meaningResult.passed ? (
-                      <p className="text-sm text-muted-foreground">
-                        Try: {meaningResult.suggestion}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-                {isChecking && grammarChecks.length > 0 ? (
-                  <GrammarCheckSections
-                    checks={grammarChecks}
-                    warningNote="These do not fail the review."
-                  />
-                ) : null}
-                <GrammarCheckerPicker
-                  selected={checkers}
-                  disabled={isChecking}
-                  onChangeAction={(next) => {
-                    dispatch(setCheckers(next))
-                    reset()
-                  }}
-                />
-                <UsageCheckActions
-                  type="submit"
-                  variant="default"
-                  startDisabled={!sentence.trim() || checkers.length === 0}
-                  isChecking={isChecking}
-                  canCancel={canCancel}
-                  onCancel={cancel}
-                />
-              </form>
-            )}
-          </>
+          <SentenceWriting
+            word={word}
+            guessStatus={guessStatus}
+            checkers={checkers}
+          />
         ) : null}
       </CardContent>
       {checkers.length > 0 ? (
