@@ -24,6 +24,15 @@ _Avoid_: example, answer, response
 A practice turn that asks the student to use one **Word** in a **Sentence**.
 _Avoid_: quiz, AI review
 
+**Review direction**:
+The prompt orientation for the active recall gate before writing a **Sentence**: receptive (`en_to_vi`), productive (`vi_to_en`), or mixed (random pick per **Word**).
+
+**Receptive recall**:
+An active retrieval gate where the student sees the English **Word** and recalls the Vietnamese meaning before revealing it and writing a **Sentence**.
+
+**Productive recall**:
+An active retrieval gate where the student sees the Vietnamese meaning and recalls/types the English **Word** (with progressive hints and retries) before writing a **Sentence**.
+
 **Review attempt**:
 A **Usage check** that produced a **Meaning check** result and was recorded on the **Word**.
 
@@ -61,6 +70,9 @@ _Avoid_: day, schedule window
 - A **Word** may have one **Example**
 - A **Word** can be played aloud via its **Pronunciation**
 - A **Review** presents exactly one **Word**
+- A **Review** starts with an unrecorded active recall gate (**Receptive recall** or **Productive recall**) according to the chosen **Review direction** before unlocking **Sentence** composition
+- **Receptive recall** and **Productive recall** do not record a **Review attempt** and do not increment study counters
+- **Productive recall** offers progressive hints that reveal letters incrementally before sentence writing
 - The student submits one **Sentence** per **Review**
 - A **Usage check** grades that **Sentence** with a **Meaning check** and a **Grammar check**
 - A **Review attempt** is recorded only when the **Meaning check** returns a result

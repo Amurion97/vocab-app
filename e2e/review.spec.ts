@@ -13,18 +13,19 @@ const FAIL_WORD = {
   vietnamese: "phù du",
 }
 
-const hasLiveEnv =
-  Boolean(process.env.GEMINI_API_KEY?.trim()) &&
-  Boolean(process.env.DATABASE_URL?.trim())
+const PHRASE_WORD = {
+  english: "give up",
+  vietnamese: "từ bỏ",
+}
 
-test.describe("review flow (live API)", () => {
+test.describe("review flow", () => {
   // The server retries Gemini up to 3 attempts of 20s with backoff, so a
   // degraded API can take over a minute to settle into a result or "busy".
   test.describe.configure({ timeout: 120_000 })
 
   test.skip(
-    !hasLiveEnv,
-    "Set GEMINI_API_KEY and DATABASE_URL to run live review e2e tests."
+    !process.env.DATABASE_URL?.trim(),
+    "Set DATABASE_URL to run review e2e tests."
   )
 
   let seededWordId: string | undefined
@@ -101,6 +102,10 @@ test.describe("review flow (live API)", () => {
   }
 
   test("passing review flow persists lastReviewedAt", async ({ page }) => {
+    test.skip(
+      !process.env.GEMINI_API_KEY?.trim(),
+      "Set GEMINI_API_KEY to check usage."
+    )
     await seedWord(PASS_WORD)
     await openSeededReview(page)
 
@@ -110,10 +115,14 @@ test.describe("review flow (live API)", () => {
     ).toBeVisible()
     await expect(
       page.getByText(`Vietnamese meaning: ${PASS_WORD.vietnamese}`)
-    ).toBeVisible()
+    ).toBeHidden()
 
     const checkButton = page.getByRole("button", { name: "Check usage" })
-    await expect(checkButton).toBeDisabled()
+    await expect(checkButton).toBeHidden()
+    await page.getByRole("button", { name: "Reveal meaning" }).click()
+    await expect(
+      page.getByText(`Vietnamese meaning: ${PASS_WORD.vietnamese}`)
+    ).toBeVisible()
 
     await page
       .getByLabel("Write a sentence using this word")
@@ -147,6 +156,10 @@ test.describe("review flow (live API)", () => {
     await expect(reviewAgainButton).toBeVisible()
     await reviewAgainButton.click()
     await expect(
+      page.getByRole("button", { name: "Reveal meaning" })
+    ).toBeVisible()
+    await page.getByRole("button", { name: "Reveal meaning" }).click()
+    await expect(
       page.getByLabel("Write a sentence using this word")
     ).toBeVisible()
   })
@@ -154,6 +167,10 @@ test.describe("review flow (live API)", () => {
   test("failed check shows feedback and try again resets the form", async ({
     page,
   }) => {
+    test.skip(
+      !process.env.GEMINI_API_KEY?.trim(),
+      "Set GEMINI_API_KEY to check usage."
+    )
     await seedWord(FAIL_WORD)
     await openSeededReview(page)
 
@@ -161,6 +178,7 @@ test.describe("review flow (live API)", () => {
       page.getByText(FAIL_WORD.english, { exact: true })
     ).toBeVisible()
 
+    await page.getByRole("button", { name: "Reveal meaning" }).click()
     await page
       .getByLabel("Write a sentence using this word")
       .fill("The weather is nice today.")
@@ -182,6 +200,253 @@ test.describe("review flow (live API)", () => {
     await expect(sentence).toBeEditable()
     // The sentence is kept so the learner can edit it and resubmit.
     await expect(sentence).toHaveValue("The weather is nice today.")
+    await expect(page.getByRole("button", { name: "VI→EN" })).toBeDisabled()
+  })
+
+  test("receptive recall hides spoilers until reveal without recording an attempt", async ({
+    page,
+  }) => {
+    const word = await seedWord(PASS_WORD)
+    await prisma.word.update({
+      where: { id: word.id },
+      data: {
+        example: "This word appears everywhere.",
+        issues: [
+          {
+            source: "meaning",
+            severity: "error",
+            message: "Use the intended sense.",
+          },
+        ],
+      },
+    })
+    await openSeededReview(page)
+
+    await expect(page.getByRole("button", { name: "EN→VI" })).toBeEnabled()
+    await expect(
+      page.getByText(PASS_WORD.english, { exact: true })
+    ).toBeVisible()
+    await expect(
+      page.getByRole("button", { name: "Listen to pronunciation" })
+    ).toBeVisible()
+    await expect(page.getByText(PASS_WORD.vietnamese)).toBeHidden()
+    await expect(
+      page.getByText("Your note: This word appears everywhere.")
+    ).toBeHidden()
+    await expect(page.getByText("Last time")).toBeHidden()
+    await expect(
+      page.getByLabel("Write a sentence using this word")
+    ).toBeHidden()
+
+    await page.getByRole("button", { name: "Reveal meaning" }).click()
+
+    await expect(page.getByText(PASS_WORD.vietnamese)).toBeVisible()
+    await expect(
+      page.getByText("Your note: This word appears everywhere.")
+    ).toBeVisible()
+    await expect(page.getByText("Last time")).toBeVisible()
+    await expect(
+      page.getByLabel("Write a sentence using this word")
+    ).toBeFocused()
+    await expect(page.getByRole("button", { name: "VI→EN" })).toBeDisabled()
+    await expect(page.getByText(`Reviewed ${word.timesReviewed}`)).toBeVisible()
+  })
+
+  test("productive recall lets the learner retry, use a spaced hint, and unlock on a normalized answer", async ({
+    page,
+  }) => {
+    const word = await seedWord(PHRASE_WORD)
+    await openSeededReview(page)
+    await page.getByRole("button", { name: "VI→EN" }).click()
+
+    const cardTitle = page
+      .locator('[data-slot="card-title"]')
+      .filter({ hasText: PHRASE_WORD.vietnamese })
+    const guess = page.getByPlaceholder("Type the English word…")
+    await expect(cardTitle).toBeVisible()
+    await expect(
+      page.getByText(PHRASE_WORD.english, { exact: true })
+    ).toBeHidden()
+    await expect(
+      page.getByRole("button", { name: "Listen to pronunciation" })
+    ).toBeHidden()
+    await expect(
+      page.getByLabel("Write a sentence using this word")
+    ).toBeHidden()
+
+    await guess.fill("let go")
+    await page.getByRole("button", { name: "Check word" }).click()
+    await expect(page.getByText("Not quite, try again")).toBeVisible()
+    await expect(guess).toBeEditable()
+    await expect(page.getByText(`Wrong ${word.timesWrong}`)).toBeVisible()
+    await expect(page.getByRole("button", { name: "EN→VI" })).toBeEnabled()
+
+    await page.getByRole("button", { name: "Show hint" }).click()
+    await expect(page.getByText(/g _ _ _  _ _ \(6 letters\)/)).toBeVisible()
+    await guess.fill("  GIVE   UP  ")
+    await page.getByRole("button", { name: "Check word" }).click()
+
+    await expect(page.getByText("Correct!")).toBeVisible()
+    await expect(
+      page.getByText(PHRASE_WORD.english, { exact: true })
+    ).toBeVisible()
+    await expect(
+      page.getByRole("button", { name: "Listen to pronunciation" })
+    ).toBeVisible()
+    await expect(
+      page.getByLabel("Write a sentence using this word")
+    ).toBeFocused()
+    await expect(page.getByRole("button", { name: "EN→VI" })).toBeDisabled()
+    await expect(page.getByText(`Reviewed ${word.timesReviewed}`)).toBeVisible()
+  })
+
+  test("productive recall supports progressive hints revealing letters incrementally", async ({
+    page,
+  }) => {
+    await seedWord(PHRASE_WORD)
+    await openSeededReview(page)
+    await page.getByRole("button", { name: "VI→EN" }).click()
+
+    const hintButton = page.getByRole("button", { name: "Show hint" })
+    await expect(hintButton).toBeVisible()
+    await hintButton.click()
+    await expect(page.getByText(/g _ _ _  _ _ \(6 letters\)/)).toBeVisible()
+
+    const nextHintButton = page.getByRole("button", { name: "Next hint" })
+    await expect(nextHintButton).toBeVisible()
+    await nextHintButton.click()
+    await expect(page.getByText(/g i _ _  _ _ \(6 letters\)/)).toBeVisible()
+
+    await nextHintButton.click()
+    await expect(page.getByText(/g i v _  _ _ \(6 letters\)/)).toBeVisible()
+  })
+
+  test("revealing the productive answer does not penalize the learner, and direction survives reload", async ({
+    page,
+  }) => {
+    const word = await seedWord(PHRASE_WORD)
+    await openSeededReview(page)
+    await page.getByRole("button", { name: "VI→EN" }).click()
+    await page.getByRole("button", { name: "I don't know / Reveal" }).click()
+
+    await expect(
+      page.getByText(PHRASE_WORD.english, { exact: true })
+    ).toBeVisible()
+    await expect(
+      page.getByText(/Pretesting primes your memory trace/)
+    ).toBeVisible()
+    await expect(page.getByText(`Wrong ${word.timesWrong}`)).toBeVisible()
+    await expect(
+      page.getByLabel("Write a sentence using this word")
+    ).toBeFocused()
+    await expect(page.getByRole("button", { name: "Mixed" })).toBeDisabled()
+
+    await page.reload()
+    await expect(page.getByRole("button", { name: "VI→EN" })).toBeEnabled()
+    await expect(
+      page
+        .locator('[data-slot="card-title"]')
+        .filter({ hasText: PHRASE_WORD.vietnamese })
+    ).toBeVisible()
+    await expect(
+      page.getByText(PHRASE_WORD.english, { exact: true })
+    ).toBeHidden()
+  })
+
+  test("invalid saved direction falls back to receptive recall", async ({
+    page,
+  }) => {
+    await seedWord(PASS_WORD)
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        "vocab.preferences.reviewDirection",
+        JSON.stringify("invalid")
+      )
+    })
+    await openSeededReview(page)
+
+    await expect(
+      page.getByRole("button", { name: "Reveal meaning" })
+    ).toBeVisible()
+    await expect(
+      page.getByText(PASS_WORD.english, { exact: true })
+    ).toBeVisible()
+    await expect(page.getByText(PASS_WORD.vietnamese)).toBeHidden()
+  })
+
+  test("mixed direction rolls without exposing either side of the word", async ({
+    page,
+  }) => {
+    await seedWord(PASS_WORD)
+    await openSeededReview(page)
+    await page.clock.pauseAt(new Date("2026-01-01T00:00:00Z"))
+    await page.getByRole("button", { name: "Mixed" }).click()
+
+    await expect(
+      page.getByText(PASS_WORD.english, { exact: true })
+    ).toBeHidden()
+    await expect(page.getByText(PASS_WORD.vietnamese)).toBeHidden()
+    await expect(
+      page.getByRole("button", { name: "Listen to pronunciation" })
+    ).toBeHidden()
+
+    await page.clock.runFor(500)
+    const reveal = page.getByRole("button", { name: "Reveal meaning" })
+    const check = page.getByRole("button", { name: "Check word" })
+    await expect(reveal.or(check)).toHaveCount(1)
+    if (await reveal.isVisible()) {
+      await expect(
+        page.getByText(PASS_WORD.english, { exact: true })
+      ).toBeVisible()
+      await expect(page.getByText(PASS_WORD.vietnamese)).toBeHidden()
+    } else {
+      await expect(
+        page
+          .locator('[data-slot="card-title"]')
+          .filter({ hasText: PASS_WORD.vietnamese })
+      ).toBeVisible()
+      await expect(
+        page.getByText(PASS_WORD.english, { exact: true })
+      ).toBeHidden()
+    }
+    await expect(page.getByRole("button", { name: "Mixed" })).toBeEnabled()
+  })
+
+  test("switching away from mixed cancels the roll", async ({ page }) => {
+    await seedWord(PASS_WORD)
+    await openSeededReview(page)
+    await page.clock.pauseAt(new Date("2026-01-01T00:00:00Z"))
+    await page.getByRole("button", { name: "Mixed" }).click()
+    await expect(
+      page.getByText(PASS_WORD.english, { exact: true })
+    ).toBeHidden()
+
+    await page.getByRole("button", { name: "EN→VI" }).click()
+    await expect(
+      page.getByRole("button", { name: "Reveal meaning" })
+    ).toBeVisible()
+    await page.clock.runFor(500)
+    await expect(
+      page.getByRole("button", { name: "Reveal meaning" })
+    ).toBeVisible()
+    await expect(page.getByText(PASS_WORD.vietnamese)).toBeHidden()
+  })
+
+  test("reduced motion resolves mixed direction without a long roll", async ({
+    page,
+  }) => {
+    await seedWord(PASS_WORD)
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await openSeededReview(page)
+    await page.clock.pauseAt(new Date("2026-01-01T00:00:00Z"))
+    await page.getByRole("button", { name: "Mixed" }).click()
+    await page.clock.runFor(1)
+
+    await expect(
+      page
+        .getByRole("button", { name: "Reveal meaning" })
+        .or(page.getByRole("button", { name: "Check word" }))
+    ).toHaveCount(1)
   })
 
   test("word card review button on home page navigates to review for that word", async ({

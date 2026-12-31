@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react"
 import { Provider } from "react-redux"
 
-import { syncCheckersPersistence } from "@/lib/store/preferences-slice"
+import {
+  syncCheckersPersistence,
+  syncReviewDirectionPersistence,
+} from "@/lib/store/preferences-slice"
 import { syncSessionPersistence } from "@/lib/store/review-session-slice"
 import { makeStore } from "@/lib/store/store"
 
@@ -12,9 +15,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const unsubscribeCheckers = syncCheckersPersistence(store)
+    const unsubscribeDirection = syncReviewDirectionPersistence(store)
     const unsubscribeSession = syncSessionPersistence(store)
     return () => {
       unsubscribeCheckers?.()
+      unsubscribeDirection?.()
       unsubscribeSession?.()
     }
   }, [store])

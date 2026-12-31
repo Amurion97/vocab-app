@@ -25,6 +25,7 @@ export const reviewSessionSchema = z.object({
   passedCount: z.number(),
   failedCount: z.number(),
   startedAt: z.number().nullable(),
+  directionLocked: z.boolean().default(false),
 })
 
 export type ReviewAttempt = z.infer<typeof reviewAttemptSchema>
@@ -37,12 +38,16 @@ export const initialReviewSessionState: ReviewSessionState = {
   passedCount: 0,
   failedCount: 0,
   startedAt: null,
+  directionLocked: false,
 }
 
 export const reviewSessionSlice = createSlice({
   name: "reviewSession",
   initialState: initialReviewSessionState,
   reducers: {
+    setDirectionLocked(state, action: PayloadAction<boolean>) {
+      state.directionLocked = action.payload
+    },
     recordAttempt(state, action: PayloadAction<ReviewAttempt>) {
       state.attempts.push(action.payload)
       if (state.startedAt === null) {
@@ -62,19 +67,30 @@ export const reviewSessionSlice = createSlice({
     hydrateSession(_state, action: PayloadAction<ReviewSessionState>) {
       return action.payload
     },
-    resetSession() {
-      return initialReviewSessionState
+    resetSession(state) {
+      return {
+        ...initialReviewSessionState,
+        directionLocked: state.directionLocked,
+      }
     },
   },
 })
 
-export const { recordAttempt, hydrateSession, resetSession } =
-  reviewSessionSlice.actions
+export const {
+  recordAttempt,
+  hydrateSession,
+  resetSession,
+  setDirectionLocked,
+} = reviewSessionSlice.actions
 
 export const reviewSessionReducer = reviewSessionSlice.reducer
 
 export function selectReviewSession(state: RootState) {
   return state.reviewSession
+}
+
+export function selectDirectionLocked(state: RootState) {
+  return state.reviewSession.directionLocked
 }
 
 export const selectSessionStats = createSelector(
@@ -103,7 +119,13 @@ export function selectAttempts(state: RootState) {
 
 export function parseStoredSession(raw: unknown): ReviewSessionState | null {
   const result = reviewSessionSchema.safeParse(raw)
-  return result.success ? result.data : null
+  if (!result.success) {
+    return null
+  }
+  return {
+    ...result.data,
+    directionLocked: false,
+  }
 }
 
 export function syncSessionPersistence(store: AppStore) {

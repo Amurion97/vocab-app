@@ -7,6 +7,7 @@ import {
   recordAttempt,
   resetSession,
   reviewSessionReducer,
+  reviewSessionSlice,
   selectSessionStats,
   type ReviewSessionState,
 } from "@/lib/store/review-session-slice"
@@ -22,7 +23,29 @@ describe("reviewSessionSlice reducer", () => {
       passedCount: 0,
       failedCount: 0,
       startedAt: null,
+      directionLocked: false,
     })
+  })
+
+  it("locks direction for the current review and preserves lock on resetSession", () => {
+    const locked = reviewSessionReducer(
+      initial,
+      reviewSessionSlice.actions.setDirectionLocked(true)
+    )
+
+    assert.equal(locked.directionLocked, true)
+    assert.deepStrictEqual(locked.attempts, [])
+    assert.equal(
+      reviewSessionReducer(
+        locked,
+        reviewSessionSlice.actions.setDirectionLocked(false)
+      ).directionLocked,
+      false
+    )
+    assert.equal(
+      reviewSessionReducer(locked, resetSession()).directionLocked,
+      true
+    )
   })
 
   it("records a passed attempt, starts session timestamp, and increments streak", () => {
@@ -88,6 +111,7 @@ describe("reviewSessionSlice reducer", () => {
       passedCount: 3,
       failedCount: 0,
       startedAt: 1000,
+      directionLocked: false,
     }
 
     state = reviewSessionReducer(
@@ -142,10 +166,14 @@ describe("reviewSessionSlice reducer", () => {
       passedCount: 8,
       failedCount: 2,
       startedAt: 1000,
+      directionLocked: true,
     }
 
     const state = reviewSessionReducer(dirtyState, resetSession())
-    assert.deepStrictEqual(state, initial)
+    assert.deepStrictEqual(state, {
+      ...initial,
+      directionLocked: true,
+    })
   })
 
   it("restores validated session on hydrateSession", () => {
@@ -165,6 +193,7 @@ describe("reviewSessionSlice reducer", () => {
       passedCount: 1,
       failedCount: 0,
       startedAt: 1000,
+      directionLocked: false,
     }
 
     const state = reviewSessionReducer(initial, hydrateSession(restored))
@@ -175,7 +204,10 @@ describe("reviewSessionSlice reducer", () => {
 describe("selectSessionStats", () => {
   it("calculates accuracy, unique words, and totals accurately", () => {
     const rootState = {
-      preferences: { checkers: [] as never[] },
+      preferences: {
+        checkers: [] as never[],
+        reviewDirection: "en_to_vi" as const,
+      },
       reviewSession: {
         attempts: [
           {
@@ -208,6 +240,7 @@ describe("selectSessionStats", () => {
         passedCount: 2,
         failedCount: 1,
         startedAt: 1000,
+        directionLocked: false,
       },
     }
 
@@ -224,7 +257,10 @@ describe("selectSessionStats", () => {
 
   it("returns 0 accuracy when no attempts have been made", () => {
     const rootState = {
-      preferences: { checkers: [] as never[] },
+      preferences: {
+        checkers: [] as never[],
+        reviewDirection: "en_to_vi" as const,
+      },
       reviewSession: {
         attempts: [],
         currentStreak: 0,
@@ -232,6 +268,7 @@ describe("selectSessionStats", () => {
         passedCount: 0,
         failedCount: 0,
         startedAt: null,
+        directionLocked: false,
       },
     }
 
@@ -291,6 +328,23 @@ describe("parseStoredSession", () => {
       failedCount: 0,
       startedAt: 12345,
     }
-    assert.deepStrictEqual(parseStoredSession(valid), valid)
+    assert.deepStrictEqual(parseStoredSession(valid), {
+      ...valid,
+      directionLocked: false,
+    })
+  })
+
+  it("does not restore a stale direction lock from session storage", () => {
+    const stored = {
+      attempts: [],
+      currentStreak: 0,
+      bestStreak: 0,
+      passedCount: 0,
+      failedCount: 0,
+      startedAt: null,
+      directionLocked: true,
+    }
+
+    assert.equal(parseStoredSession(stored)?.directionLocked, false)
   })
 })
