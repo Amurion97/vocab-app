@@ -28,7 +28,10 @@ export const reviewSessionSchema = z.object({
 })
 
 export type ReviewAttempt = z.infer<typeof reviewAttemptSchema>
-export type ReviewSessionState = z.infer<typeof reviewSessionSchema>
+export type PersistedReviewSession = z.infer<typeof reviewSessionSchema>
+export type ReviewSessionState = PersistedReviewSession & {
+  directionLocked: boolean
+}
 
 export const initialReviewSessionState: ReviewSessionState = {
   attempts: [],
@@ -37,12 +40,16 @@ export const initialReviewSessionState: ReviewSessionState = {
   passedCount: 0,
   failedCount: 0,
   startedAt: null,
+  directionLocked: false,
 }
 
 export const reviewSessionSlice = createSlice({
   name: "reviewSession",
   initialState: initialReviewSessionState,
   reducers: {
+    setDirectionLocked(state, action: PayloadAction<boolean>) {
+      state.directionLocked = action.payload
+    },
     recordAttempt(state, action: PayloadAction<ReviewAttempt>) {
       state.attempts.push(action.payload)
       if (state.startedAt === null) {
@@ -59,22 +66,36 @@ export const reviewSessionSlice = createSlice({
         state.currentStreak = 0
       }
     },
-    hydrateSession(_state, action: PayloadAction<ReviewSessionState>) {
-      return action.payload
+    hydrateSession(state, action: PayloadAction<PersistedReviewSession>) {
+      return {
+        ...action.payload,
+        directionLocked: state.directionLocked,
+      }
     },
-    resetSession() {
-      return initialReviewSessionState
+    resetSession(state) {
+      return {
+        ...initialReviewSessionState,
+        directionLocked: state.directionLocked,
+      }
     },
   },
 })
 
-export const { recordAttempt, hydrateSession, resetSession } =
-  reviewSessionSlice.actions
+export const {
+  recordAttempt,
+  hydrateSession,
+  resetSession,
+  setDirectionLocked,
+} = reviewSessionSlice.actions
 
 export const reviewSessionReducer = reviewSessionSlice.reducer
 
 export function selectReviewSession(state: RootState) {
   return state.reviewSession
+}
+
+export function selectDirectionLocked(state: RootState) {
+  return state.reviewSession.directionLocked
 }
 
 export const selectSessionStats = createSelector(
@@ -101,7 +122,9 @@ export function selectAttempts(state: RootState) {
   return state.reviewSession.attempts
 }
 
-export function parseStoredSession(raw: unknown): ReviewSessionState | null {
+export function parseStoredSession(
+  raw: unknown
+): PersistedReviewSession | null {
   const result = reviewSessionSchema.safeParse(raw)
   return result.success ? result.data : null
 }
@@ -129,7 +152,8 @@ export function syncSessionPersistence(store: AppStore) {
     try {
       window.sessionStorage.setItem(
         SESSION_STORAGE_KEY,
-        JSON.stringify(nextSession)
+        // Parsing strips Redux-only fields such as directionLocked
+        JSON.stringify(reviewSessionSchema.parse(nextSession))
       )
     } catch {
       // Ignore storage quota / privacy mode errors

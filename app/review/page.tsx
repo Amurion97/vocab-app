@@ -2,6 +2,7 @@ import { Suspense } from "react"
 import Link from "next/link"
 
 import { ReviewCardSkeleton } from "@/components/review-card"
+import { ReviewDirectionPicker } from "@/components/review-direction-picker"
 import { WordReviewView } from "@/components/word-review-view"
 import { buttonVariants } from "@/components/ui/button"
 import { practisedToday } from "@/lib/services/nudge"
@@ -62,6 +63,7 @@ export default async function ReviewPage({
           issues are reported as warnings.
         </p>
       </div>
+      <ReviewDirectionPicker />
       <Suspense
         key={`${after ?? ""}-${requestedId ?? ""}`}
         fallback={<ReviewCardSkeleton />}
